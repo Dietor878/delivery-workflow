@@ -74,7 +74,9 @@ Ruta: `.apm/`. Skills, agentes y sus scripts, que `apm install` copia a la herra
 | Servicios (Langfuse) | `.apm/skills/setup-langfuse/scripts/setup-langfuse.mjs`, `.apm/skills/setup-langfuse/scripts/eval.mjs` | `detect` / `apply` / `reset` y evaluación local: datasets, juez Ollama y experimentos. Ligera. |
 | Servicios (telemetría) | `.apm/skills/setup-langfuse/scripts/telemetry/**/*.mjs` | Envío OTLP, enmascarado, cola local, estado de sesión, correlación (una traza por sesión del orquestador, un span por subagente) y parseo del encargo. Ligera. |
 | Servicios (feedback) | `.apm/skills/report-feedback/scripts/*.mjs`, `.apm/skills/report-feedback/scripts/*.sh` | Borrador desde trazas, dedupe y apertura de `issues/new`. Ligera. |
+| Servicios (SonarQube) | `.apm/skills/setup-sonarqube/scripts/setup-sonarqube.mjs` | `detect` / `apply` / `reset` / `analyze`: plantillas con marca y hash, secreto `SONAR_TOKEN` e instantánea local por docker, npx o CLI. Ligera. |
 | Shared (Langfuse) | `.apm/skills/setup-langfuse/assets/`, `.apm/skills/report-feedback/` | Compose de Langfuse v4, matriz de capacidades, diseño de adaptadores y plugin OpenCode. La plantilla y la etiqueta de feedback viven en `.github/ISSUE_TEMPLATE/`. |
+| Shared (SonarQube) | `.apm/skills/setup-sonarqube/assets/` | Plantillas de `sonar-project.properties` (exclusiones por defecto) y del workflow de análisis con la action fijada a SHA. |
 
 ### Módulos
 

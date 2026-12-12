@@ -162,6 +162,8 @@ En opencode 2.x, reinicia opencode después de `/setup-docs-rag` o `/setup-conte
 
 Los avisos de PR en Discord solo funcionan en GitHub y están apagados por defecto. `/setup-discord-notifications` los activa y necesita un token con permiso de administración sobre el repositorio. Ver [docs/DISCORD-PR-NOTIFICATIONS.md](docs/DISCORD-PR-NOTIFICATIONS.md).
 
+**Opcional:** `/setup-sonarqube` activa el análisis de SonarQube, apagado por defecto: escribe `sonar-project.properties` y el workflow de análisis, fija `SONAR_TOKEN` como secreto y corre la primera instantánea local, en SonarCloud por defecto o en tu Server con su URL. Sin la skill, `apm install` no añade nada de SonarQube. El detalle vive en la propia skill: `.apm/skills/setup-sonarqube/SKILL.md` tras instalar el paquete.
+
 ## Actualizar y desinstalar
 
 - **Actualizar:** `apm update` y haz commit de `apm.yml` y `apm.lock.yaml`. En opencode, repite además el paso de [Instalar el paquete](#instalar-el-paquete).

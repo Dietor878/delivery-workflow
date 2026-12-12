@@ -1,0 +1,33 @@
+# Análisis de SonarQube en cada pull request y en cada push a la rama base.
+name: "SonarQube: analyze"
+
+on:
+  pull_request:
+    branches: ["{{BASE_BRANCH}}"]
+    # Los tipos por defecto más ready_for_review: al sacar la PR de draft arranca el análisis
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: ["{{BASE_BRANCH}}"]
+
+# contents: read para el checkout; pull-requests: write para la decoración de la pull request.
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  sonarqube:
+    # En draft no corre; en push la condición no aplica y el análisis corre.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      # Historial completo: el análisis usa el blame de Git.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: SonarQube Scan
+        # Fijada a su SHA completo, la convención del paquete para acciones de terceros.
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          {{HOST_URL_LINE}}
