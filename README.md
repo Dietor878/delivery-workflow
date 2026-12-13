@@ -128,6 +128,8 @@ Llama al orquestador con `/delivery-workflow` (en Codex, `$delivery-workflow`) y
 
 **Rama base:** `GIT_WORKFLOW_BASE` si está definida, si no `staging` si existe, y si no la rama por defecto.
 
+**Herramienta activa:** `GIT_WORKFLOW_TOOL` indica con qué herramienta trabaja el flujo. Su valor por defecto es `opencode`; las alternativas son `claude`, `cursor` y `codex`. Puedes definirla en el entorno o en el [`.env`](#el-fichero-env).
+
 **Cierre de la issue:** la pull request lleva `Closes #N`, y la issue se cierra cuando se fusiona en la rama por defecto del repositorio. Si la rama base es otra, como `staging` con `main` por defecto, fusionar en ella deja la issue abierta. La cierra una pull request hacia la rama por defecto que lleve esa línea, o una persona a mano.
 
 La prosa de issues, spec, pull requests y documentación del ciclo sigue la skill `say-it-straight` (español declarativo); los commits siguen en inglés con `commit-changes`.
