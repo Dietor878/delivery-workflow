@@ -24,7 +24,7 @@ description: "Orquestador del ciclo: reconoce el momento y llama a quien toca. U
 2. **Validación:** Elige un solo momento según el estado real de la tarea.
    - Si `check-status` dice que falta el token del `.env`, que el forge lo rechaza, o que faltan `gh` (GitHub), `curl` (GitLab) o Node 24+, para antes de cualquier paso que los use.
    - Si `Mode:` no es `Mode: team` ni `Mode: simple`, para y repite su motivo. Con `Mode: simple`, lee y aplica la sección «Simple mode» de `references/flows.md`.
-   - Si `Modelos:` dice «sin configurar» o «desincronizado», dilo una sola vez en la conversación (`/configure-models` tras `apm install` o `apm update`) y sigue. Si pide `GIT_WORKFLOW_TOOL`, dilo una sola vez. Si `OpenCode:` pide 2.4.3+ (solo en opencode), dilo una sola vez y sigue.
+   - Si `Modelos:` dice «sin configurar» o «desincronizado», dilo una sola vez en la conversación (`/configure-models` tras `apm install` o `apm update`) y sigue. Si dice que `GIT_WORKFLOW_TOOL` no es válido, dilo una sola vez. Si `OpenCode:` pide 2.4.3+ (solo en opencode), dilo una sola vez y sigue.
    - Antes de crear la issue: si problema, resultado esperado, alcance, comprobación y tipo están claros, créala y explica brevemente por qué; si quedan dudas o contradicciones, usa `help-me-to-think`. Pide cualquier dato que falte antes de continuar.
 3. **Procesamiento:** Llama y continúa sin esperar un sí entre pasos. Confirma el éxito de cada paso antes del siguiente.
    - **Pensar la tarea:** la skill `help-me-to-think`.

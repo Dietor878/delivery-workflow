@@ -373,20 +373,20 @@ test("sin carpeta de agentes apply explica qué hacer", async () => {
 
 test("status: sin configurar, configurado y desincronizado", async () => {
   const root = project();
-  assert.match(statusLine({ profiles, root }), /^sin configurar/);
+  assert.match(statusLine({ profiles, env: {}, root }), /^sin configurar/);
   await exec(root, ["apply"]);
-  assert.match(statusLine({ profiles, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
   copyFileSync(join(AGENTS, "concept-tester.agent.md"), join(root, ".cursor", "agents", "concept-tester.md"));
-  assert.match(statusLine({ profiles, root }), new RegExp(`^desincronizado \\(cursor ${AGENT_COUNT - 1}/${AGENT_COUNT}[;)]`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^desincronizado \\(cursor ${AGENT_COUNT - 1}/${AGENT_COUNT}[;)]`));
   await exec(root, ["apply"]);
-  assert.match(statusLine({ profiles, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
 });
 
 test("status no falla sin repo, sin carpeta de agentes ni fichero de elecciones", () => {
   const sinGit = mkdtempSync(join(tmpdir(), "cm-sg-"));
-  assert.match(statusLine({ profiles, root: sinGit }), /^no se pudo detectar la herramienta activa/);
+  assert.match(statusLine({ profiles, env: {}, root: sinGit }), /no hay carpeta de agentes de opencode/);
   mkdirSync(join(sinGit, ".cursor", "agents"), { recursive: true });
-  assert.match(statusLine({ profiles, root: sinGit }), /no es un repositorio git/);
+  assert.match(statusLine({ profiles, env: {}, root: sinGit }), /no es un repositorio git/);
 });
 
 test("detect por la CLI devuelve la propuesta en JSON", async () => {
@@ -595,7 +595,7 @@ test("con las tres herramientas, apply y status las cubren a todas", async () =>
   assert.deepEqual(results.map((r) => r.tool), ["cursor", "claude", "codex"]);
   for (const tool of ["cursor", "claude", "codex"]) {
     assert.match(
-      statusLine({ profiles, root, tool }),
+      statusLine({ profiles, env: {}, root, tool }),
       new RegExp(`^configurado \\(${tool} ${AGENT_COUNT}/${AGENT_COUNT}[;)]`),
     );
   }
@@ -626,7 +626,7 @@ test("mini no coincide con gemini: un Gemini Pro no cae en el nivel ligero", () 
 test("status: si ningún agente lleva modelo no dice «configurado» a secas", async () => {
   const root = project();
   await exec(root, ["apply", "--set", "code-developer=inherit"], fake({}));
-  assert.match(statusLine({ profiles, root }), new RegExp(`^configurado, pero ningún agente lleva modelo \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}\\)`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^configurado, pero ningún agente lleva modelo \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}\\)`));
 });
 
 test("Claude: la nota enseña el plan y cómo cambiar un alias", async () => {
@@ -702,7 +702,7 @@ test("--set x=inherit sí se guarda y se respeta", async () => {
 test("tras un primer apply fallido no queda nada guardado: status dice sin configurar y detect no dice «guardado»", async () => {
   const root = projectFor("codex");
   await exec(root, ["apply"], codexDown);
-  assert.match(statusLine({ profiles, root }), /^sin configurar/);
+  assert.match(statusLine({ profiles, env: {}, root }), /^sin configurar/);
   const [d] = JSON.parse(await run(["detect", "--root", root], { run: codexDown }));
   assert.equal(d.saved, false);
 });
@@ -710,7 +710,7 @@ test("tras un primer apply fallido no queda nada guardado: status dice sin confi
 test("status con solo algunos agentes guardados no se rompe", async () => {
   const root = projectFor("codex");
   await exec(root, ["apply", "--set", "concept-tester=gpt-5.1-codex-mini"], codexDown);
-  assert.match(statusLine({ profiles, root }), /^desincronizado|^configurado/);
+  assert.match(statusLine({ profiles, env: {}, root }), /^desincronizado|^configurado/);
 });
 
 test("un modelo escrito a mano que no está en la lista se mantiene en el siguiente apply", async () => {
@@ -769,7 +769,7 @@ test("sin cursor-agent, apply con --models escribe todos los agentes y lo guarda
   assert.equal(r.agents.length, AGENT_COUNT);
   assert.ok(r.agents.every((a) => a.model !== null && a.result === "cambiado"));
   assert.equal(getModelMd(snapshot(root)["code-developer.md"]), "claude-sonnet-5-5-high");
-  assert.match(statusLine({ profiles, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
 });
 
 test("--models con --set fuera de la lista avisa; sin --models nada cambia", async () => {
@@ -910,7 +910,7 @@ test("sin base declarada no se aplica ningún modelo y detect y notes dicen qué
   const [r] = await exec(root, ["apply"]);
   assert.ok(r.agents.every((a) => a.model === null));
   assert.ok(r.notes.some((n) => n.includes("no se aplica ningún modelo suyo")));
-  assert.match(statusLine({ profiles, root }), /^configurado, pero ningún agente lleva modelo .*sin base de transferencia \(RGPD cap\. V\)/);
+  assert.match(statusLine({ profiles, env: {}, root }), /^configurado, pero ningún agente lleva modelo .*sin base de transferencia \(RGPD cap\. V\)/);
 });
 
 test("--set de un proveedor sin base falla y dice cómo declararla", async () => {
@@ -987,17 +987,17 @@ test("status avisa de los proveedores sin base y deja de avisar al declararla", 
   const root = fresh();
   const vendor = profiles.tools.cursor.vendor.replace(/[()]/g, "\\$&");
   await exec(root, ["apply"]);
-  assert.match(statusLine({ profiles, root }), new RegExp(`sin base de transferencia \\(RGPD cap\\. V\\): ${vendor}`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`sin base de transferencia \\(RGPD cap\\. V\\): ${vendor}`));
   await exec(root, ["apply", "--basis", "adecuacion", "--source", "https://example.invalid/dpf"]);
-  assert.ok(!statusLine({ profiles, root }).includes("sin base de transferencia"));
+  assert.ok(!statusLine({ profiles, env: {}, root }).includes("sin base de transferencia"));
   await exec(root, ["apply", "--basis", "ninguna"]);
-  assert.match(statusLine({ profiles, root }), /sin base de transferencia/);
+  assert.match(statusLine({ profiles, env: {}, root }), /sin base de transferencia/);
 });
 
 test("status lista también un modelo de un proveedor sin base que alguien escribió a mano en el agente", async () => {
   const root = fresh();
   await exec(root, ["apply", "--basis", "eee", "--source", "https://example.invalid/dpa", "--set", "code-tester=composer-2.5"]);
-  assert.ok(!statusLine({ profiles, root }).includes("sin base de transferencia"));
+  assert.ok(!statusLine({ profiles, env: {}, root }).includes("sin base de transferencia"));
   assert.deepEqual(providersWithoutBasis({ profiles, root, tools: ["cursor"], transfers: {} }), [profiles.tools.cursor.vendor]);
 });
 
