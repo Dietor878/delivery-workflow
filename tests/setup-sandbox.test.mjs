@@ -455,3 +455,112 @@ test("settings.local.json protegido pide la terminal", () => {
   const leftovers = ["", ".claude", ".cursor"].flatMap((dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : []).filter((f) => f.endsWith(".tmp")));
   assert.deepEqual(leftovers, []);
 });
+
+// Bloque de OPENCODE_RULES tal como estaba antes de este cambio (versión de HEAD).
+const OLD_OPENCODE_RULES = [
+  { action: "shell", resource: "*", effect: "ask" },
+  { action: "shell", resource: "git status *", effect: "allow" },
+  { action: "shell", resource: "git diff *", effect: "allow" },
+  { action: "shell", resource: "node *", effect: "allow" },
+  { action: "shell", resource: "bash *", effect: "allow" },
+  { action: "shell", resource: "git add *", effect: "allow" },
+  { action: "shell", resource: "git commit *", effect: "allow" },
+  { action: "shell", resource: "git fetch *", effect: "allow" },
+  { action: "shell", resource: "git pull *", effect: "allow" },
+  { action: "shell", resource: "git checkout *", effect: "allow" },
+  { action: "shell", resource: "git branch *", effect: "allow" },
+  { action: "shell", resource: "git merge *", effect: "allow" },
+  { action: "shell", resource: "git rev-parse *", effect: "allow" },
+  { action: "shell", resource: "git log *", effect: "allow" },
+  { action: "shell", resource: "git show *", effect: "allow" },
+  { action: "shell", resource: "gh *", effect: "allow" },
+  { action: "shell", resource: "npm *", effect: "allow" },
+  { action: "shell", resource: "rm *", effect: "ask" },
+  { action: "shell", resource: "git push *", effect: "ask" },
+  { action: "shell", resource: "git push", effect: "ask" },
+  { action: "shell", resource: "git reset --hard *", effect: "ask" },
+  { action: "shell", resource: "git clean *", effect: "ask" },
+];
+
+// Patrón de regla: `*` es cualquier secuencia de caracteres (espacios incluidos); el resto es literal.
+const patternMatches = (pattern, command) => {
+  const source = pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  return new RegExp(`^${source}$`).test(command);
+};
+
+// Regla que gana para un comando: la última de la lista que coincide.
+const winningRule = (rules, command) => {
+  let winner = null;
+  for (const rule of rules) if (rule.action === "shell" && patternMatches(rule.resource, command)) winner = rule;
+  return winner;
+};
+
+const permissionsOf = (root) => json(root, "opencode.json").permissions;
+
+test("opencode: los comandos del flujo terminan en allow", () => {
+  const root = project({ tools: ["opencode"], gitignore: null });
+  exec(root, ["apply"]);
+  const rules = permissionsOf(root);
+  const flow = [
+    "git show-ref --verify refs/heads/main",
+    "git symbolic-ref HEAD",
+    "git cat-file -p HEAD",
+    "git remote",
+    "git remote get-url origin",
+    "git read-tree HEAD",
+    "git switch 364-fix-sandbox",
+    "git worktree add ../wt 364-fix-sandbox",
+    "git -C /ruta/proyecto status",
+    "mktemp -d",
+    "apm install",
+    "apm approve",
+    "opencode models",
+  ];
+  const notAllowed = flow.filter((cmd) => winningRule(rules, cmd)?.effect !== "allow");
+  assert.deepEqual(notAllowed, [], `comandos del flujo que no ganan allow: ${notAllowed.join(", ")}`);
+});
+
+test("opencode: rm, git push, reset --hard y clean siguen en ask, también con git -C", () => {
+  const root = project({ tools: ["opencode"], gitignore: null });
+  exec(root, ["apply"]);
+  const rules = permissionsOf(root);
+  const sensitive = [
+    "rm -rf build",
+    "git push",
+    "git push origin main",
+    "git reset --hard",
+    "git reset --hard HEAD~1",
+    "git clean -fd",
+    "git -C /ruta/proyecto push",
+    "git -C /ruta/proyecto push origin main",
+    "git -C /ruta/proyecto reset --hard HEAD~1",
+    "git -C /ruta/proyecto clean -fd",
+    "git -C /ruta/proyecto reset --hard",
+    "git -C /ruta/proyecto clean",
+  ];
+  const notAsk = sensitive.filter((cmd) => winningRule(rules, cmd)?.effect !== "ask");
+  assert.deepEqual(notAsk, [], `comandos sensibles que no ganan ask: ${notAsk.join(", ")}`);
+});
+
+test("opencode: un bloque antiguo se reordena delante y conserva la regla de la persona", () => {
+  const root = project({ tools: ["opencode"], gitignore: null });
+  const personal = { action: "shell", resource: "make *", effect: "allow" };
+  write(root, "opencode.json", JSON.stringify({ permissions: [...OLD_OPENCODE_RULES, personal] }));
+  exec(root, ["apply"]);
+  const rules = permissionsOf(root);
+  assert.deepEqual(rules.slice(0, OPENCODE_RULES.length), OPENCODE_RULES, "el bloque nuevo va delante, en el orden de OPENCODE_RULES");
+  assert.deepEqual(rules.at(-1), personal, "la regla de la persona queda la última");
+  assert.equal(rules.length, OPENCODE_RULES.length + 1, "sin duplicados del bloque antiguo");
+  assert.equal(winningRule(rules, "git show-ref --verify refs/heads/main").effect, "allow", "la allow nueva no queda detrás de shell * en ask");
+});
+
+test("opencode: detect tras apply da igual y sin notes", () => {
+  const root = project({ tools: ["opencode"], gitignore: null });
+  exec(root, ["apply"]);
+  const before = read(root, "opencode.json");
+  const d = exec(root, ["detect"]);
+  const file = d.files.find((f) => f.tool === "opencode");
+  assert.equal(file.result, "igual");
+  assert.deepEqual(file.notes, []);
+  assert.equal(read(root, "opencode.json"), before, "detect no escribe");
+});
