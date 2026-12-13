@@ -39,9 +39,14 @@ test("una sola carpeta de agentes basta sin GIT_WORKFLOW_TOOL", () => {
   assert.deepEqual(detectActiveTool({ root, env: {} }), { tool: "claude", source: "agents-dir" });
 });
 
-test("varias carpetas sin override pide GIT_WORKFLOW_TOOL", () => {
+test("varias carpetas sin override usan opencode por defecto", () => {
   const root = mkdtempSync(join(tmpdir(), "dw-tool-"));
   mkdirSync(join(root, ".claude", "agents"), { recursive: true });
   mkdirSync(join(root, ".cursor", "agents"), { recursive: true });
-  assert.match(detectActiveTool({ root, env: {} }).error, /GIT_WORKFLOW_TOOL/);
+  assert.deepEqual(detectActiveTool({ root, env: {} }), { tool: "opencode", source: "default" });
+});
+
+test("sin señal ninguna, el detector usa opencode por defecto", () => {
+  const root = mkdtempSync(join(tmpdir(), "dw-tool-"));
+  assert.deepEqual(detectActiveTool({ root, env: {} }), { tool: "opencode", source: "default" });
 });
