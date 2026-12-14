@@ -5,7 +5,7 @@ Paquete [APM](https://github.com/microsoft/apm) para agentes de IA. Lleva una ta
 ## Qué hace
 
 - Entrevista la idea, la deja como issue con rama y pull request, y escribe spec, plan y tasks en la issue.
-- Implementa en rondas de código y tests (hasta nueve; cambios de hasta tres ficheros nombrados en la issue que no cambian el contrato ni el comportamiento de algo que otros usan, [ciclo lite](GLOSSARY.md), o una revisión de `concept-tester` si solo cambia documentación que ningún test lee).
+- Implementa en rondas de código y tests (hasta nueve); cada ronda y cada cierre dejan un comentario en la issue, y cada agente del ciclo deja ahí su reporte, que el comentario de la ronda enlaza. Los cambios de hasta tres ficheros nombrados en la issue que no cambian el contrato ni el comportamiento de algo que otros usan van por el [ciclo lite](GLOSSARY.md), o una revisión de `concept-tester` si solo cambia documentación que ningún test lee.
 - Cierra con commit, push y petición de revisión; si la revisión pide cambios, repite el ciclo (un cambio pedido de hasta tres ficheros con las mismas condiciones va por el ciclo lite).
 - Para en caso de dato faltante, secreto o novena ronda fallida.
 
@@ -15,10 +15,10 @@ Vocabulario y modos: [GLOSSARY.md](GLOSSARY.md).
 
 ## Requisitos
 
-- Proyecto con git y remoto `origin` en GitHub o [GitLab](docs/GITLAB.md).
-- APM, Node 24+, y en GitHub `gh`.
-- Agente: opencode 2.4.3+, Claude Code, Cursor o Codex.
-- `.env` en la raíz con el token del forge ([instalación](docs/INSTALLATION.md)).
+- Proyecto con git y remoto `origin` en GitHub o [GitLab](docs/GITLAB.md), en el que puedas escribir.
+- APM y Node 24 o superior. En GitHub, además, [GitHub CLI](https://cli.github.com) (`gh`), que no necesita sesión.
+- Agente: opencode 2.4.3 o superior, Claude Code, Cursor o Codex.
+- `.env` en la raíz con el token del forge ([instalación](docs/INSTALLATION.md)). Sin eso, el flujo no arranca.
 
 ## Inicio rápido
 
@@ -61,7 +61,7 @@ Tras instalar, mejora el resultado:
 | `/setup-langfuse`, `/report-feedback` | [docs/LANGFUSE.md](docs/LANGFUSE.md) |
 | Avisos de PR en Discord | [docs/DISCORD-PR-NOTIFICATIONS.md](docs/DISCORD-PR-NOTIFICATIONS.md) |
 
-En opencode 2.x, reinicia tras `/setup-docs-rag` o `/setup-context7`.
+En opencode 2.x, reinicia opencode después de `apm install` o de `/setup-docs-rag` para que cargue los MCP nuevos.
 
 ## Documentación
 

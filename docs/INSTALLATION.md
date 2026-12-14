@@ -12,28 +12,26 @@ Una sola vez. Necesitas git, Node 24 o superior, APM y, en GitHub, [GitHub CLI](
 brew install gh node apm          # sin Homebrew: curl -sSL https://aka.ms/apm-unix | sh
 ```
 
-**Windows:** los scripts del paquete son de `bash`. Usa WSL (recomendado para todos los agentes) o Git Bash.
+**Windows:** los scripts del paquete son de `bash`, así que hace falta un entorno de tipo Unix. Usa WSL (recomendado para todos los agentes) o Git Bash.
 
-- **WSL.** `wsl --install`, reinicia, clona el proyecto dentro de Ubuntu e instala:
+- **WSL (recomendada, vale para todos los agentes).** En PowerShell como administrador, `wsl --install`, y reinicia. Abre **Ubuntu**, clona el proyecto dentro de WSL (por ejemplo, en `~/proyectos`) e instala:
 
   ```bash
   sudo apt update && sudo apt install -y gh
   curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
-  source ~/.bashrc && nvm install 24
+  source ~/.bashrc && nvm install 24      # el Node de apt puede ser demasiado antiguo
   curl -sSL https://aka.ms/apm-unix | sh
   ```
 
-  Abre el agente desde la terminal de Ubuntu. El `.env` va en la raíz del proyecto, dentro de WSL.
+  Después sigue desde [Instalar el paquete](#instalar-el-paquete) y abre tu agente desde la terminal de Ubuntu (por ejemplo, con `opencode`; con `cursor .`, Cursor abre el proyecto conectado a WSL). El `.env` va en la raíz del proyecto, dentro de WSL.
 
-- **Git Bash.** Instala [Git for Windows](https://git-scm.com/download/win). En PowerShell:
+- **Git Bash (para agentes que lanzan sus comandos con él).** Instala [Git for Windows](https://git-scm.com/download/win), que trae Git Bash. Instala en PowerShell las herramientas. Después abre **Git Bash** y sigue desde [Instalar el paquete](#instalar-el-paquete).
 
   ```powershell
   winget install --id GitHub.cli
   winget install --id OpenJS.NodeJS.LTS     # comprueba con `node -v` que es 24 o superior
   winget install --id Microsoft.APM --exact --source winget
   ```
-
-  Abre Git Bash para los pasos siguientes.
 
 ## Instalar el paquete
 
@@ -43,32 +41,32 @@ Desde la raíz del proyecto. En `--target` pon tu agente: `opencode`, `claude`, 
 apm install venturars/delivery-workflow --target opencode
 ```
 
-Sin etiqueta, APM instala la rama `staging`. Para una versión publicada, añade `#` y la etiqueta de la [última release](https://github.com/venturars/delivery-workflow/releases/latest).
+Sin etiqueta, APM instala la rama `staging`, que puede llevar cambios sin publicar. Para una versión publicada, añade `#` y la etiqueta de la [última release](https://github.com/venturars/delivery-workflow/releases/latest) al nombre del paquete.
 
-**opencode:** ejecuta `/configure-models` antes del flujo. Para no repetirlo tras cada `apm install` o `apm update`, usa `/setup-auto-configure-models` y después `apm lifecycle trust` ([Modelos de los agentes](MODELS.md)).
+**Con opencode**, ejecuta `/configure-models` antes de usar el flujo: quita el campo `skills:` de los agentes, que un proveedor `openai-compatible` puede rechazar. Para no repetirlo tras cada `apm install` o `apm update`, usa `/setup-auto-configure-models` y después `apm lifecycle trust` ([Modelos de los agentes](MODELS.md)).
 
 ## El fichero `.env`
 
-El token del forge va en `.env` en la raíz del proyecto. Añádelo a `.gitignore` (`echo .env >> .gitignore`). No lo subas al repositorio; el push sigue usando tus credenciales de git. [`.env.example`](../.env.example) lista las variables que lee el paquete.
+El token de tu forge va en el fichero `.env`, en la raíz del proyecto. Añádelo a `.gitignore` (`echo .env >> .gitignore`): sin eso, el flujo no usa el token. El `.env` se queda en tu equipo: no lo subas al repositorio. El push sigue usando tus credenciales de git. Los scripts no piden contraseña ni la frase de la clave SSH: guarda la credencial o carga la clave en `ssh-agent` antes de empezar. Si falta, git falla en vez de quedarse esperando. [`.env.example`](../.env.example) trae todas las variables que el paquete lee de ese fichero.
 
 ## El token de GitHub
 
-El flujo usa solo el token del `.env`, no la sesión de `gh`.
+Los agentes usan el token del `.env` para todo lo que hacen en GitHub (issues, pull requests, etiquetas, revisiones). La sesión de `gh` y las variables de tu terminal no entran en el flujo, así que no hace falta abrir tu herramienta desde la terminal: basta con que encuentre `gh` y `node`, y `/check-status` lo comprueba.
 
-1. Crea un token **clásico** con `repo` y `read:org` en <https://github.com/settings/tokens/new?scopes=repo,read:org>.
-2. Añade al `.env`:
+1. Crea un token **clásico** con los permisos `repo` y `read:org` en <https://github.com/settings/tokens/new?scopes=repo,read:org>. Sin `read:org`, GitHub CLI no deja editar una pull request, y eso incluye enlazarla con su issue, ni leer sus revisores. Que sea de tu cuenta: todo lo que haga el flujo aparecerá a tu nombre. Los tokens *fine-grained* no sirven en repositorios personales de otra persona.
+2. Añade al `.env` esta línea, con tu token:
 
    ```
    FORGE_TOKEN=ghp_tu_token
    ```
 
-   Si ya tienes `GITHUB_TOKEN` y no `FORGE_TOKEN`, sigue valiendo.
+   Un `.env` con `GITHUB_TOKEN` sigue valiendo si no tiene `FORGE_TOKEN`.
 
 ## GitLab
 
-Requisitos, token y diferencias con GitHub: [GITLAB.md](GITLAB.md).
+Para usar el flujo con GitLab, sigue [GITLAB.md](GITLAB.md): requisitos, token y diferencias con GitHub.
 
 ## Actualizar y desinstalar
 
-- **Actualizar:** `apm update` y commit de `apm.yml` y `apm.lock.yaml`. En opencode, repite el paso de opencode de arriba.
-- **Desinstalar:** `apm uninstall venturars/delivery-workflow`. El `.env` es tuyo.
+- **Actualizar:** `apm update` y haz commit de `apm.yml` y `apm.lock.yaml`. En opencode, repite además el paso de [Instalar el paquete](#instalar-el-paquete).
+- **Desinstalar:** `apm uninstall venturars/delivery-workflow`. El `.env` es tuyo: bórralo o déjalo.

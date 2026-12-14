@@ -4,7 +4,7 @@ Lo que cambia al usar el flujo con GitLab. La instalación del paquete es la de 
 
 ## Requisitos
 
-Necesitas `curl`. No hace falta `gh`: sáltate los pasos del README que lo instalan.
+Necesitas `curl`. No hace falta `gh`: sáltate los pasos de [INSTALLATION.md](INSTALLATION.md) que lo instalan.
 
 ## Token y forge
 
