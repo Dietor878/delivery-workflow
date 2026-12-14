@@ -7,7 +7,7 @@ import { existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run as runCompliance } from "../.apm/skills/setup-compliance/scripts/setup-compliance.mjs";
-import { run, CONTEXT7_START, CONTEXT7_END } from "../.apm/skills/setup-constitution/scripts/setup-constitution.mjs";
+import { run, CONTEXT7_START, CONTEXT7_END, context7Block } from "../.apm/skills/setup-constitution/scripts/setup-constitution.mjs";
 
 function project({ git = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "scn-"));
@@ -145,7 +145,8 @@ const src = (root, text, name = "_src.md") => {
   writeFileSync(f, text);
   return f;
 };
-const write = (root, doc, text) => JSON.parse(run(["write", "--doc", doc, ...(text === undefined ? [] : ["--from", src(root, text)]), "--root", root]));
+const write = (root, doc, text, libs) =>
+  JSON.parse(run(["write", "--doc", doc, ...(text === undefined ? [] : ["--from", src(root, text)]), ...(libs === undefined ? [] : ["--libs", libs]), "--root", root]));
 const rejects = (fn, re) => assert.throws(fn, (e) => e.code === 2 && re.test(e.message));
 const read = (root, f) => readFileSync(join(root, f), "utf8");
 const BLOCK = `${CONTEXT7_START}\nbloque\n${CONTEXT7_END}`;
@@ -207,11 +208,71 @@ test("write conserva el bloque de Context7 al final", () => {
   assert.equal(read(root, "AGENTS.md"), `${AGENTS().trimEnd()}\n\n${BLOCK}\n`);
 });
 
+test("write crea el bloque de Context7 con las librerías confirmadas", () => {
+  const root = project();
+  put(root, "docs/CONSTITUTION.md", "x");
+  assert.equal(write(root, "agents", AGENTS(), "zod,@scope/pkg,zod").result, "creado");
+  const text = read(root, "AGENTS.md");
+  assert.equal(text, `${AGENTS().trimEnd()}\n\n${context7Block(["zod", "@scope/pkg"])}\n`);
+  assert.equal(text.includes("delivery-workflow:docs-precedencia"), false);
+});
+
+test("write reengancha el bloque de Context7 y no lo refresca", () => {
+  const root = project();
+  put(root, "docs/CONSTITUTION.md", "x");
+  put(root, "AGENTS.md", `\n\n${BLOCK}\n\n`);
+  assert.equal(write(root, "agents", AGENTS(), "zod").result, "creado");
+  const text = read(root, "AGENTS.md");
+  assert.equal(text, `${AGENTS().trimEnd()}\n\n${BLOCK}\n`);
+  assert.equal(text.includes("zod"), false);
+});
+
+test("write no retira el bloque de precedencia ni el de Context7", () => {
+  const root = project();
+  const precedence = "<!-- delivery-workflow:docs-precedencia -->\nregla\n<!-- /delivery-workflow:docs-precedencia -->";
+  const own = `${AGENTS()}\n${precedence}\n\n${BLOCK}\n`;
+  put(root, "AGENTS.md", own);
+  assert.equal(write(root, "agents", AGENTS(), "zod").result, "conservado");
+  assert.equal(read(root, "AGENTS.md"), own);
+});
+
+test("write rechaza una librería con espacios y no escribe", () => {
+  const root = project();
+  put(root, "docs/CONSTITUTION.md", "x");
+  rejects(() => write(root, "agents", AGENTS(), "zod mal"), /Librería no válida/);
+  assert.equal(existsSync(join(root, "AGENTS.md")), false);
+});
+
+test("write de la constitución ignora --libs", () => {
+  const root = project();
+  const text = CONSTITUTION();
+  assert.equal(write(root, "constitution", text, "zod").result, "creado");
+  assert.equal(read(root, "docs/CONSTITUTION.md"), text);
+  assert.equal(read(root, "docs/CONSTITUTION.md").includes(CONTEXT7_START), false);
+});
+
 test("write crea CLAUDE.md con @AGENTS.md", () => {
   const root = project();
   put(root, ".claude/agents/a.md");
   put(root, "AGENTS.md", "texto\n");
   assert.equal(write(root, "claude").result, "creado");
+  assert.equal(read(root, "CLAUDE.md"), "@AGENTS.md\n");
+});
+
+test("write crea CLAUDE.md con el bloque de Context7 bajo @AGENTS.md", () => {
+  const root = project();
+  put(root, ".claude/agents/a.md");
+  put(root, "AGENTS.md", "texto\n");
+  assert.equal(write(root, "claude", undefined, "zod").result, "creado");
+  assert.equal(read(root, "CLAUDE.md"), `@AGENTS.md\n\n${context7Block(["zod"])}\n`);
+});
+
+test("write no añade el bloque a un CLAUDE.md que ya existe", () => {
+  const root = project();
+  put(root, ".claude/agents/a.md");
+  put(root, "AGENTS.md", "texto\n");
+  put(root, "CLAUDE.md", "@AGENTS.md\n");
+  assert.equal(write(root, "claude", undefined, "zod").result, "conservado");
   assert.equal(read(root, "CLAUDE.md"), "@AGENTS.md\n");
 });
 
