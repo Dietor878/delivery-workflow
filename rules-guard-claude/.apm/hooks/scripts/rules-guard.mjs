@@ -11,6 +11,7 @@ export const RULE_FILES = [
   "r2-no-verify.mjs",
   "r3-named-files.mjs",
   "r4-merge-by-person.mjs",
+  "r5-env-file.mjs",
 ];
 
 /** Llamada normalizada que reciben las reglas. */
