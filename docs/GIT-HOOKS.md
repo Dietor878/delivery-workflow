@@ -17,7 +17,7 @@ bash .claude/skills/commit-changes/scripts/install-git-hooks.sh
 
 En opencode, Cursor y Codex la skill está en `.agents/skills/commit-changes/`. Lanzarlo otra vez no cambia nada.
 
-Los hooks se escriben en la carpeta de hooks común del repositorio, así que valen también en los worktrees. Llaman al `check-commit.sh` de la skill instalada, no a una copia: `apm update` los actualiza sin reinstalarlos. Lo buscan en `.claude/skills/` y en `.agents/skills/`, primero en la raíz del worktree y después en la copia principal. Si no lo encuentran, el commit pasa y el hook avisa por stderr: quitar el paquete no bloquea los commits.
+Los hooks se escriben en la carpeta de hooks común del repositorio, así que valen también en los worktrees. Son ficheros escritos en esa carpeta (`.git/hooks`), y `apm update` no los cambia. `commit-msg` llama al `check-commit.sh` de la skill instalada, no a una copia, así que `apm update` sí actualiza esa comprobación. Para actualizar los hooks, vuelve a lanzar el script. El `check-commit.sh` lo buscan en `.claude/skills/` y en `.agents/skills/`, primero en la raíz del worktree y después en la copia principal. Si no lo encuentran, el commit pasa y el hook avisa por stderr: quitar el paquete no bloquea los commits.
 
 ## Si ya hay hooks
 
@@ -26,7 +26,7 @@ El script no pisa nada:
 - Con `core.hooksPath` (Husky y parecidos), no escribe y lo dice.
 - Con un `commit-msg` o un `pre-commit` que no son del paquete, no los toca.
 
-En los dos casos escribe la línea que hay que añadir al hook existente. Esa línea ejecuta el hook del paquete con `install-git-hooks.sh --run`. Con la línea ya añadida, `/check-status` dice `instalados`.
+En los dos casos escribe la línea que hay que añadir al hook existente. Esa línea ejecuta el hook del paquete con `install-git-hooks.sh --run` y lleva la ruta absoluta del script en esa máquina. Si `core.hooksPath` apunta a una carpeta versionada, cada máquina ajusta la ruta a la suya. Si el script no está en esa ruta, la línea avisa por stderr y deja pasar el commit. Con la línea ya añadida, `/check-status` dice `instalados`.
 
 ## El estado
 
@@ -37,7 +37,7 @@ En los dos casos escribe la línea que hay que añadir al hook existente. Esa l�
 | `instalados` | Los dos hooks son del paquete o ya llaman al del paquete. |
 | `faltan` | Falta `commit-msg` o `pre-commit`. |
 | `otro gestor` | `core.hooksPath` o un hook propio, sin la línea de encadenado. No bloquea. |
-| `no se pudo comprobar` | Falta la skill `commit-changes`. No bloquea. |
+| `no se pudo comprobar` | Falta la skill `commit-changes` o `install-git-hooks.sh --status` falla. No bloquea. |
 
 ## Límites
 
