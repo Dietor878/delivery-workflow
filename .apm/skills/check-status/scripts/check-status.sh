@@ -394,6 +394,14 @@ echo "Modelos: ${models:-no se pudo comprobar (falta Node o la skill configure-m
 
 context7_remote_line "$active_tool"
 
+# Hooks de git de commit-changes. Nunca para el script: si algo falla, se dice y se sigue.
+hooks_script="$(dirname "${BASH_SOURCE[0]}")/../../commit-changes/scripts/install-git-hooks.sh"
+hooks=""
+if [[ -f "$hooks_script" ]]; then
+  hooks=$(bash "$hooks_script" --status 2>/dev/null) || hooks=""
+fi
+echo "Hooks de git: ${hooks:-no se pudo comprobar (falta la skill commit-changes)}"
+
 if upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null); then
   counts=$(git rev-list --left-right --count "HEAD...${upstream}")
   ahead=${counts%%[[:space:]]*}
