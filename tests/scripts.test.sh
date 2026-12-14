@@ -1233,6 +1233,128 @@ check "manage-branch --worktree=RUTA acepta una ruta que empieza por guion" "$br
 check "el worktree de la ruta con guion está en su rama" test "$(git -C "${work}/lote/-guion" rev-parse --abbrev-ref HEAD)" = 18-feat-ruta-guion
 
 
+# install-git-hooks: commit-msg y pre-commit en un repositorio desechable con la skill instalada.
+# Sin la config global de git: un core.hooksPath de la persona no puede cambiar el resultado.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+installer="${skills}/commit-changes/scripts/install-git-hooks.sh"
+hooks_repo="${work}/hooks-repo"
+git clone -q "${work}/origin.git" "$hooks_repo" 2>/dev/null
+mkdir -p "${hooks_repo}/.claude/skills" "${hooks_repo}/.agents/skills"
+cp -R "${skills}/commit-changes" "${hooks_repo}/.claude/skills/commit-changes"
+cp -R "${skills}/check-status" "${hooks_repo}/.claude/skills/check-status"
+cd "$hooks_repo"
+git config user.email test@example.com
+git config user.name Test
+hooks_installer=".claude/skills/commit-changes/scripts/install-git-hooks.sh"
+hooks_status() { .claude/skills/check-status/scripts/check-status.sh 2>/dev/null | grep '^Hooks de git:'; }
+
+check "check-status dice Hooks de git: faltan antes de instalar" test "$(hooks_status)" = "Hooks de git: faltan"
+check "install-git-hooks instala los dos hooks" bash -c "bash '$hooks_installer' && test -x .git/hooks/commit-msg && test -x .git/hooks/pre-commit"
+check "los hooks llevan la marca del paquete en la línea 2" bash -c "test \"\$(sed -n 2p .git/hooks/commit-msg)\" = '# delivery-workflow: git hook' && test \"\$(sed -n 2p .git/hooks/pre-commit)\" = '# delivery-workflow: git hook'"
+hooks_sum=$(cat .git/hooks/commit-msg .git/hooks/pre-commit | shasum)
+hooks_again=$(bash "$hooks_installer")
+check "install-git-hooks otra vez no cambia nada" test "$(cat .git/hooks/commit-msg .git/hooks/pre-commit | shasum)" = "$hooks_sum"
+check "install-git-hooks otra vez dice que ya está instalado" bash -c '[[ $(grep -c "ya instalado" <<<"$1") -eq 2 ]]' _ "$hooks_again"
+check "check-status dice Hooks de git: instalados después" test "$(hooks_status)" = "Hooks de git: instalados"
+check "install-git-hooks no deja temporales en la carpeta de hooks" bash -c '! ls .git/hooks | grep -v "\.sample$" | grep -qE "^(commit-msg|pre-commit)\."'
+
+# Paso 2: el mensaje.
+check "commit-msg rechaza un mensaje mal formado" bash -c "! git commit -q --allow-empty -m 'Arreglo cosas.' 2>/dev/null"
+bad_commit=$(git commit -q --allow-empty -m "Arreglo cosas." 2>&1)
+check "commit-msg no crea el commit rechazado" test "$(git log --oneline | grep -c 'Arreglo')" -eq 0
+check "commit-msg repite el mensaje de check-commit" grep -q "^El commit no es un Conventional Commit: Arreglo cosas\.$" <<<"$bad_commit"
+check "commit-msg dice los tipos válidos" grep -q "Tipos: feat, fix" <<<"$bad_commit"
+check "commit-msg deja pasar un mensaje válido" git commit -q --allow-empty -m "fix: handle empty titles"
+check "commit-msg ignora las líneas de comentario" git commit -q --allow-empty -m "fix: keep the title" -m "# comentario sin tipo"
+check "commit-msg deja pasar un fixup!" git commit -q --allow-empty -m "fixup! fix: handle empty titles"
+check "commit-msg deja pasar un squash!" git commit -q --allow-empty -m "squash! fix: handle empty titles"
+git switch -q -c hooks-merge
+git commit -q --allow-empty -m "feat: add a branch commit"
+git switch -q -
+git commit -q --allow-empty -m "fix: add a base commit"
+check "commit-msg no comprueba un commit de merge" git merge -q --no-ff hooks-merge -m "Merge branch hooks-merge"
+
+# Paso 3: el .env.
+echo valor-privado-9f3 >.env
+mkdir -p sub
+echo valor-privado-9f3 >sub/.env
+env_commit=$(git add -f .env && git commit -q -m "chore: add env" 2>&1)
+check "pre-commit rechaza el .env" test -n "$env_commit"
+check "pre-commit nombra el .env" grep -qx "  \.env" <<<"$env_commit"
+check "pre-commit nunca escribe el contenido" bash -c '! grep -q "valor-privado-9f3" <<<"$1"' _ "$env_commit"
+git reset -q
+env_commit=$(git add -f sub/.env && git commit -q -m "chore: add env" 2>&1)
+check "pre-commit rechaza un .env en una carpeta" grep -qx "  sub/\.env" <<<"$env_commit"
+git reset -q
+echo ejemplo >.env.example
+echo ejemplo >.env.local.example
+echo ejemplo >.env.sample
+git add .env.example .env.local.example .env.sample
+check "pre-commit deja pasar .env.example y parecidos" git commit -q -m "chore: add env examples"
+rm -f .env sub/.env
+
+# Pasos 4 y 5 en repositorios aparte: un hook propio y core.hooksPath.
+own_repo="${work}/hooks-own"
+git clone -q "${work}/origin.git" "$own_repo" 2>/dev/null
+mkdir -p "${own_repo}/.agents/skills"
+cp -R "${skills}/commit-changes" "${own_repo}/.agents/skills/commit-changes"
+cd "$own_repo"
+git config user.email test@example.com
+git config user.name Test
+printf '#!/bin/sh\necho hook-propio\n' >.git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit
+own_before=$(cat .git/hooks/pre-commit)
+own_out=$(bash .agents/skills/commit-changes/scripts/install-git-hooks.sh)
+check "con un pre-commit propio, no lo toca" test "$(cat .git/hooks/pre-commit)" = "$own_before"
+check "con un pre-commit propio, escribe la línea para encadenarlo" grep -q -- '--run pre-commit "\$@"' <<<"$own_out"
+check "con un pre-commit propio, instala el commit-msg" test -x .git/hooks/commit-msg
+check "con un pre-commit propio, el estado es otro gestor" test "$(bash .agents/skills/commit-changes/scripts/install-git-hooks.sh --status)" = "otro gestor"
+git commit -q --allow-empty -m "chore: with own hook" >/dev/null 2>&1
+bad_own=$(git commit -q --allow-empty -m "Sin tipo." 2>&1)
+check "con skills en .agents/skills, commit-msg también rechaza" grep -q "^El commit no es un Conventional Commit" <<<"$bad_own"
+chain=$(sed -n 's/^  \(if \[ -f .*\)$/\1/p' <<<"$own_out")
+printf '#!/bin/sh\n%s\n' "$chain" >.git/hooks/pre-commit
+check "el hook propio encadenado cuenta como instalado" test "$(bash .agents/skills/commit-changes/scripts/install-git-hooks.sh --status)" = instalados
+echo secreto >.env
+check "la línea de encadenado rechaza el .env" bash -c "git add -f .env && ! git commit -q -m 'chore: add env' 2>/dev/null"
+git reset -q
+rm -f .env
+
+hp_repo="${work}/hooks-path"
+git clone -q "${work}/origin.git" "$hp_repo" 2>/dev/null
+mkdir -p "${hp_repo}/.claude/skills"
+cp -R "${skills}/commit-changes" "${hp_repo}/.claude/skills/commit-changes"
+cd "$hp_repo"
+git config core.hooksPath .husky
+hp_out=$(bash .claude/skills/commit-changes/scripts/install-git-hooks.sh)
+check "con core.hooksPath, el script lo dice" grep -q "core.hooksPath" <<<"$hp_out"
+check "con core.hooksPath, no escribe .git/hooks/commit-msg" test ! -e .git/hooks/commit-msg
+check "con core.hooksPath, no escribe .git/hooks/pre-commit" test ! -e .git/hooks/pre-commit
+check "con core.hooksPath, no crea la carpeta" test ! -e .husky
+check "con core.hooksPath, escribe la línea de commit-msg" grep -q -- '--run commit-msg "\$1"' <<<"$hp_out"
+check "con core.hooksPath, el estado es otro gestor" test "$(bash .claude/skills/commit-changes/scripts/install-git-hooks.sh --status)" = "otro gestor"
+
+# Paso 7: un worktree usa los hooks de la carpeta común, y la skill de la copia principal.
+cd "$hooks_repo"
+git worktree add -q "${work}/hooks-wt" -b hooks-wt 2>/dev/null
+cd "${work}/hooks-wt"
+rm -rf .claude .agents
+check "en un worktree, la skill se busca en la copia principal" bash -c "! git commit -q --allow-empty -m 'Sin tipo.' 2>/dev/null"
+check "en un worktree, un mensaje válido pasa" git commit -q --allow-empty -m "fix: commit from a worktree"
+echo secreto >.env
+check "en un worktree, el .env se rechaza" bash -c "git add -f .env && ! git commit -q -m 'chore: add env' 2>/dev/null"
+git reset -q
+rm -f .env
+check "en un worktree, install-git-hooks no crea hooks propios" test ! -e "$(git rev-parse --git-dir)/hooks/commit-msg"
+mv "${hooks_repo}/.claude" "${hooks_repo}/.claude.off"
+check "sin la skill instalada, el commit pasa" git commit -q --allow-empty -m "Sin tipo."
+no_skill=$(git commit -q --allow-empty -m "Sin tipo otra vez." 2>&1)
+check "sin la skill instalada, avisa por stderr" grep -q "no encuentro commit-changes/scripts/check-commit.sh" <<<"$no_skill"
+mv "${hooks_repo}/.claude.off" "${hooks_repo}/.claude"
+cd "$package"
+unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
+
+
 echo
 if [[ $failures -eq 0 ]]; then
   echo "Todo bien."
