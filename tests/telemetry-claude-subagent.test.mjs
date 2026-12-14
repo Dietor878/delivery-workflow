@@ -2,14 +2,15 @@
 // del `tool_input.prompt` del `PostToolUse` de `Agent` o del estado de sesión, con los payloads saneados de los hooks.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 import { handleClaude } from "../.apm/skills/setup-phoenix/scripts/telemetry/adapters/claude.mjs";
-import { readTranscriptAssignment } from "../.apm/skills/setup-phoenix/scripts/telemetry/claude-transcript-usage.mjs";
+import { readTranscriptAssignment, readTranscriptUsageDelta } from "../.apm/skills/setup-phoenix/scripts/telemetry/claude-transcript-usage.mjs";
 import { loadSessionState, mergeSessionState, STATE_DIR } from "../.apm/skills/setup-phoenix/scripts/telemetry/session-state.mjs";
 import { listQueued, readQueued } from "../.apm/skills/setup-phoenix/scripts/telemetry/send.mjs";
 import { firstSpan } from "./fixtures/phoenix/decode-otlp.mjs";
@@ -365,5 +366,115 @@ test("el hook de Claude sale con código 0 con transcripción ausente, ilegible 
       env: { ...process.env, PHOENIX_COLLECTOR_ENDPOINT: "http://127.0.0.1:1", CURSOR_VERSION: "", CURSOR_TRACE_ID: "" },
     });
     assert.equal(run.status, 0, run.stderr);
+  }
+});
+
+// Transcripción que no se puede leer para el uso: directorio, inexistente o sin permiso (escenario 26, CB-11).
+const ASSISTANT_ROW = JSON.stringify({ type: "assistant", message: { role: "assistant", usage: { input_tokens: 10, output_tokens: 5 } } });
+
+function spanKeys(span, conEstado) {
+  const claves = { issue: "111", huella: "aaaa1111", round: "2", task: "TASK-02" };
+  for (const [clave, valor] of Object.entries(claves)) {
+    assert.equal(span.attributes[`metadata.${clave}`], conEstado ? valor : undefined, clave);
+  }
+  assert.equal(span.attributes["metadata.subagent"], "general-purpose");
+}
+
+for (const conEstado of [true, false]) {
+  test(`agent_transcript_path es un directorio: el span se envía ${conEstado ? "con" : "sin"} las claves del estado`, async () => {
+    const dir = project();
+    mkdirSync(join(dir, "carpeta.jsonl"));
+    if (conEstado) seedState(dir, SESSION);
+    const { span } = await stopSpan(dir, hook("SubagentStop", dir, { agentTranscript: join(dir, "carpeta.jsonl") }));
+    spanKeys(span, conEstado);
+    assert.equal(span.attributes["session.id"], SESSION);
+  });
+}
+
+test("un directorio como transcripción: el uso queda vacío y el offset no se guarda", () => {
+  const dir = project();
+  mkdirSync(join(dir, "carpeta.jsonl"));
+  assert.deepEqual(readTranscriptUsageDelta(join(dir, "carpeta.jsonl"), dir), { usage: null, newOffset: null });
+  assert.equal(existsSync(join(dir, ".phoenix/transcript-offsets")), false);
+});
+
+test("transcripción inexistente: el uso queda vacío y el span se envía con el estado", async () => {
+  const dir = project();
+  seedState(dir, SESSION);
+  const ruta = join(dir, "no-existe.jsonl");
+  assert.deepEqual(readTranscriptUsageDelta(ruta, dir), { usage: null, newOffset: null });
+  const { span } = await stopSpan(dir, hook("SubagentStop", dir, { agentTranscript: ruta }));
+  spanKeys(span, true);
+});
+
+test("transcripción sin permiso de lectura: el uso queda vacío y el span se envía", async (t) => {
+  const dir = project();
+  const ruta = writeTranscript(dir, [userRow(block()), ASSISTANT_ROW], "sin-permiso.jsonl");
+  chmodSync(ruta, 0o000);
+  try {
+    let legible = true;
+    try {
+      readFileSync(ruta);
+    } catch {
+      legible = false;
+    }
+    if (legible) {
+      t.skip("el sistema ignora el permiso de lectura (por ejemplo, root): no se puede probar");
+      return;
+    }
+    seedState(dir, SESSION);
+    assert.deepEqual(readTranscriptUsageDelta(ruta, dir), { usage: null, newOffset: null });
+    const { span } = await stopSpan(dir, hook("SubagentStop", dir, { agentTranscript: ruta }));
+    spanKeys(span, true);
+  } finally {
+    chmodSync(ruta, 0o644);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("lectura correcta de la transcripción: el uso y el offset no cambian", () => {
+  const dir = project();
+  const lineas = [userRow(block()), ASSISTANT_ROW, ASSISTANT_ROW];
+  const ruta = writeTranscript(dir, lineas);
+  const { usage, newOffset } = readTranscriptUsageDelta(ruta, dir);
+  assert.equal(newOffset, statSync(ruta).size);
+  assert.equal(usage.inputTokens, 20);
+  assert.equal(usage.outputTokens, 10);
+  assert.equal(usage.totalTokens, 30);
+  // Segunda lectura sin bytes nuevos: mismo offset y sin uso.
+  assert.deepEqual(readTranscriptUsageDelta(ruta, dir), { usage: null, newOffset });
+});
+
+test("el hook con la transcripción como directorio envía la petición y sale con código 0", async () => {
+  const dir = project();
+  mkdirSync(join(dir, "carpeta.jsonl"));
+  seedState(dir, SESSION);
+  const recibidas = [];
+  const servidor = createServer((req, res) => {
+    const trozos = [];
+    req.on("data", (c) => trozos.push(c));
+    req.on("end", () => {
+      recibidas.push(Buffer.concat(trozos));
+      res.statusCode = 200;
+      res.end();
+    });
+  });
+  await new Promise((ok) => servidor.listen(0, "127.0.0.1", ok));
+  try {
+    const endpoint = `http://127.0.0.1:${servidor.address().port}`;
+    writeFileSync(join(dir, ".env"), `PHOENIX_COLLECTOR_ENDPOINT=${endpoint}\n`);
+    const hijo = spawn(process.execPath, [CLAUDE_ADAPTER], {
+      cwd: dir,
+      env: { ...process.env, PHOENIX_COLLECTOR_ENDPOINT: endpoint, CURSOR_VERSION: "", CURSOR_TRACE_ID: "" },
+    });
+    let stderr = "";
+    hijo.stderr.on("data", (c) => (stderr += c));
+    hijo.stdin.end(JSON.stringify(hook("SubagentStop", dir, { agentTranscript: join(dir, "carpeta.jsonl") })));
+    const codigo = await new Promise((ok) => hijo.on("close", ok));
+    assert.equal(codigo, 0, stderr);
+    assert.equal(recibidas.length, 1, "el span llega al servidor");
+    spanKeys(firstSpan(recibidas[0]), true);
+  } finally {
+    await new Promise((ok) => servidor.close(ok));
   }
 });

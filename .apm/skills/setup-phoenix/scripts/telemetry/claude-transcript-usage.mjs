@@ -136,6 +136,9 @@ export function readTranscriptUsageDelta(transcriptPath, cwd = process.cwd()) {
     const newOffset = offset + end;
     if (newOffset > offset) saveOffset(transcriptPath, newOffset, cwd);
     return { usage, newOffset };
+  } catch {
+    // Una transcripción ilegible no debe hacer fallar el hook: el span se envía sin uso.
+    return { usage: null, newOffset: null };
   } finally {
     closeSync(fd);
   }
