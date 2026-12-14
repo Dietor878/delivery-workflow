@@ -14,6 +14,7 @@ export const RULE_FILES = [
   "r5-env-file.mjs",
   "r6-empty-wait.mjs",
   "r7-encargo.mjs",
+  "r8-docs-by-concept.mjs",
 ];
 
 /** Llamada normalizada que reciben las reglas. */
