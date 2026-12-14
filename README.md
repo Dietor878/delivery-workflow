@@ -7,7 +7,7 @@ Paquete [APM](https://github.com/microsoft/apm) para agentes de IA. Lleva una ta
 1. **Piensa la tarea contigo** con preguntas, cada una con su respuesta recomendada.
 2. **La deja escrita en el forge:** issue con etiqueta, rama, commit `chore: open #N` y pull request en draft.
 3. **Escribe la spec, el plan y las tasks** en la propia issue.
-4. **La implementa en hasta nueve rondas** de código y tests, y comprueba la documentación al cerrar el bloque. Cada ronda y cada cierre dejan un comentario en la issue. Un cambio de hasta tres ficheros nombrados en la issue, si no cambia el contrato o el comportamiento de algo que otros usan, va por el ciclo lite: una ronda y un test, o una revisión de `concept-tester` si solo cambia documentación que ningún test lee.
+4. **La implementa en hasta nueve rondas** de código y tests, y comprueba la documentación al cerrar el bloque. Cada ronda y cada cierre dejan un comentario en la issue, y cada agente del ciclo deja ahí su reporte, que el comentario de la ronda enlaza. Un cambio de hasta tres ficheros nombrados en la issue va por el ciclo lite: una ronda y un test, o una revisión de `concept-tester` si solo cambia documentación que ningún test lee.
 5. **La cierra** con el commit final, el push y la petición de revisión.
 6. **Si la revisión pide cambios**, escribe spec, plan y tasks en un comentario de la misma issue y repite el ciclo. Un cambio pedido de hasta tres ficheros va por el ciclo lite.
 
@@ -15,7 +15,7 @@ Se para cuando falta un dato necesario para la spec o para identificar a los rev
 
 **Una sesión, una issue.** Cada issue va en su propio chat: al terminar, el orquestador te pide abrir otro para la siguiente. Para retomar una issue en un chat nuevo, di «continúa #N». Para trabajar varias issues a la vez, el lote crea las issues de un plan y prepara cada una en su worktree, con su propio chat.
 
-Además, `/review-pr` revisa una pull request contigo cuando lo pides: [cómo funciona](docs/REVIEW-PR.md).
+Además, `/review-pr` revisa una pull request contigo cuando lo pides, en un chat nuevo: [cómo funciona](docs/REVIEW-PR.md).
 
 ## Requisitos
 
@@ -69,7 +69,7 @@ Sin etiqueta, APM instala la rama `staging`, que puede llevar cambios sin public
 
 ### El fichero `.env`
 
-El token de tu forge va en el fichero `.env`, en la raíz del proyecto. Añádelo a `.gitignore` (`echo .env >> .gitignore`): sin eso, el flujo no usa el token. El `.env` se queda en tu equipo: no lo subas al repositorio. El push sigue usando tus credenciales de git. [`.env.example`](.env.example) trae todas las variables que el paquete lee de ese fichero.
+El token de tu forge va en el fichero `.env`, en la raíz del proyecto. Añádelo a `.gitignore` (`echo .env >> .gitignore`): sin eso, el flujo no usa el token. El `.env` se queda en tu equipo: no lo subas al repositorio. El push sigue usando tus credenciales de git. Los scripts no piden contraseña ni la frase de la clave SSH: guarda la credencial o carga la clave en `ssh-agent` antes de empezar. Si falta, git falla en vez de quedarse esperando. [`.env.example`](.env.example) trae todas las variables que el paquete lee de ese fichero.
 
 ### El token de GitHub
 
@@ -148,9 +148,7 @@ La prosa de issues, spec, pull requests y documentación del ciclo sigue la skil
 Tras instalar, estos pasos mejoran el resultado.
 
 - **Modelos de los agentes:** `/configure-models` elige el modelo de cada agente según tu suscripción, en cualquiera de las herramientas, para no usar uno que no te conviene. La sesión del orquestador (el chat donde llamas a `/delivery-workflow`) necesita un modelo rápido, porque no escribe código y cada paso relee el chat. `/configure-models` te lo propone junto a los agentes y tú decides: en Claude Code lo escribe si lo aceptas; en las demás herramientas, lo eliges en el chat. `apm install` y `apm update` borran la línea `model` de los agentes: repítelo o activa `/setup-auto-configure-models` y `apm lifecycle trust` para que se restaure solo. Ver [docs/MODELS.md](docs/MODELS.md).
-- **Documentación de las dependencias:** para que los agentes lean la documentación de la versión que usas y no escriban código para versiones antiguas. Elige uno de estos dos canales, porque solo puede haber uno activo ([comparación de los canales](docs/DEPENDENCY-DOCS.md#canales-de-documentación)):
-  - **RAG local (recomendado):** `/setup-docs-rag`. Tus consultas no salen de tu ordenador. Necesita Docker, Ollama y `uv` (en Windows con opencode, también `bash`: WSL o Git Bash). Ver [docs/RAG-LOCAL.md](docs/RAG-LOCAL.md).
-  - **Context7:** `/setup-context7`. No pide instalar nada, pero envía el nombre de la librería y tu pregunta a un servicio externo, Upstash. Ver [docs/CONTEXT7.md](docs/CONTEXT7.md).
+- **Documentación de las dependencias:** para que los agentes lean la documentación de la versión que usas y no escriban código para versiones antiguas. Context7 es la base: `apm install` registra el MCP `context7` en la config del proyecto sin pasos manuales, y envía el nombre de la librería y tu pregunta a un servicio externo, Upstash. El RAG local es el extra recomendado: `/setup-docs-rag` indexa la documentación en tu ordenador y tus consultas no salen de él; convive con Context7, que respalda lo que el índice no cubra, y necesita Docker, Ollama y `uv` (en Windows con opencode, también `bash`: WSL o Git Bash). Ver la [comparación](docs/DEPENDENCY-DOCS.md#fuentes-de-documentación), [docs/CONTEXT7.md](docs/CONTEXT7.md) y [docs/RAG-LOCAL.md](docs/RAG-LOCAL.md).
 - **Docker:** la skill `docker-best-practices`, para que el `Dockerfile` y el `docker-compose.yml` fijen versiones y se comprueben antes de la pull request. Ver [docs/DOCKER.md](docs/DOCKER.md).
 - **Sandbox preestablecido en la copia:** `/setup-sandbox` activa el sandbox en `.claude/settings.local.json`, `.cursor/sandbox.json`, `.codex/config.toml` y `opencode.json` (reglas de permiso) según las herramientas instaladas, con GitHub o el host GitLab, y los registros de npm, Node.js y PyPI. `/expand-sandbox` fusiona un dominio, un socket Unix en Claude u `origin` HTTPS cuando el sandbox bloquea un comando. Solo cubre las herramientas con local en el proyecto. La skill lanza `apply` tras tu confirmación; si el sandbox de la sesión impide escribir, pide aprobación para ejecutarlo fuera del sandbox, y si tampoco puede, te da el comando para la terminal. Ver [docs/SANDBOX.md](docs/SANDBOX.md).
 - **Documentación de raíz:** `/docs-review` comprueba qué hay en la raíz del repositorio (`README.md`, `LICENSE`, `NOTICE`, contribución en `docs/CONTRIBUTING.md` si existe la carpeta `docs/`, `.env.example` opcional, etc.), **crea lo que falte** desde plantillas sin pisar ficheros existentes y propone mejoras sobre lo que ya hay. No genera `AGENTS.md` ni `docs/CONSTITUTION.md` (van con `/setup-constitution`) ni los documentos de compliance (`/setup-compliance`). El README sigue el patrón de [sergiocortessat/job-helper](https://github.com/sergiocortessat/job-helper); la referencia está en `.apm/skills/docs-review/assets/reference.md` tras instalar el paquete. Lánzala en el **proyecto consumidor** tras `apm install`, cuando quieras dejar al día la documentación habitual antes de abrir la primera issue del flujo.
@@ -158,7 +156,7 @@ Tras instalar, estos pasos mejoran el resultado.
 - **Compliance:** `/setup-compliance`, para tener la base de los documentos del AI Act y el RGPD del proyecto; es orientativo y no certifica cumplimiento. Ver [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 - **Coste de contexto:** [CONTEXT-COST.md](docs/CONTEXT-COST.md) explica cómo medirlo con `/context` en Claude Code y cómo desactivar, por proyecto, los MCP y plugins que el ciclo no usa.
 
-En opencode 2.x, reinicia opencode después de `/setup-docs-rag` o `/setup-context7` para que cargue el MCP.
+En opencode 2.x, reinicia opencode después de `apm install` o de `/setup-docs-rag` para que cargue los MCP nuevos.
 
 **Opcional:** `/setup-langfuse --tool <herramienta>` muestra en local las trazas del ciclo, una por sesión del orquestador, y necesita Docker; desde esas trazas, `/report-feedback` abre un borrador de issue de feedback. Ver [docs/LANGFUSE.md](docs/LANGFUSE.md).
 

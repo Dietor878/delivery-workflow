@@ -369,6 +369,38 @@ status=$("${work}/solo/check-status/scripts/check-status.sh")
 check "check-status sin la skill configure-models sigue y lo dice" grep -q "^Modelos: no se pudo comprobar" <<<"$status"
 check "check-status sin la skill configure-models llega al final" grep -q "^Sin seguimiento:" <<<"$status"
 
+# check-status: clave de Context7 y remoto huérfano. HOME y XDG aislados; el valor no sale.
+context7_home=$(mktemp -d "${TMPDIR:-/tmp}/context7-home.XXXXXX")
+context7_status() {
+  HOME="$context7_home" XDG_CONFIG_HOME="${1-}" GIT_WORKFLOW_TOOL="${2:-claude}" "${skills}/check-status/scripts/check-status.sh"
+}
+cp .env "${work}/env-context7.bak"
+printf 'FORGE_TOKEN=token-del-env\nCONTEXT7_API_KEY=sekreto-context7\n' >.env
+status=$(context7_status)
+check "check-status dice que CONTEXT7_API_KEY está en el .env" grep -qx "Context7: CONTEXT7_API_KEY está en el .env. Cárgalo antes de abrir el editor para que el servidor local la use." <<<"$status"
+check "check-status no muestra el valor de CONTEXT7_API_KEY" bash -c '! grep -q sekreto-context7 <<<"$1"' _ "$status"
+printf 'FORGE_TOKEN=token-del-env\nCONTEXT7_API_KEY=\n' >.env
+status=$(context7_status)
+check "check-status no anuncia una CONTEXT7_API_KEY vacía" bash -c '! grep -q "^Context7:" <<<"$1"' _ "$status"
+printf 'FORGE_TOKEN=token-del-env\n' >.env
+status=$(context7_status)
+check "check-status no anuncia CONTEXT7_API_KEY si no está" bash -c '! grep -q "^Context7:" <<<"$1"' _ "$status"
+mkdir -p "${context7_home}/.cursor"
+printf '{"mcpServers":{"context7":{"url":"https://mcp.context7.com/mcp"}}}\n' >"${context7_home}/.cursor/mcp.json"
+before=$(cat "${context7_home}/.cursor/mcp.json")
+status=$(context7_status "" cursor)
+check "check-status avisa del Context7 remoto de la herramienta activa" grep -qx "Context7 remoto: ~/.cursor/mcp.json todavía declara https://mcp.context7.com/mcp. El proyecto usa el local que instala apm. Si quieres quitar el viejo, hazlo a mano." <<<"$status"
+check "check-status no modifica la config de usuario" test "$(cat "${context7_home}/.cursor/mcp.json")" = "$before"
+status=$(context7_status "" claude)
+check "check-status no avisa si el remoto está en otra herramienta" bash -c '! grep -q "^Context7 remoto:" <<<"$1"' _ "$status"
+status=$(GIT_WORKFLOW_TOOL=no-existe HOME="$context7_home" "${skills}/check-status/scripts/check-status.sh")
+check "check-status no avisa del remoto sin herramienta activa" bash -c '! grep -q "^Context7 remoto:" <<<"$1"' _ "$status"
+rm -f "${context7_home}/.cursor/mcp.json"
+status=$(context7_status "" cursor)
+check "check-status no avisa si no hay Context7 remoto" bash -c '! grep -q "^Context7 remoto:" <<<"$1"' _ "$status"
+mv "${work}/env-context7.bak" .env
+rm -rf "$context7_home"
+
 # Simple mode: un clon aparte, para no mover la rama del repositorio de las demás pruebas.
 git clone -q "${work}/origin.git" "${work}/solo-repo" 2>/dev/null
 cd "${work}/solo-repo"
@@ -703,6 +735,19 @@ check "apm.yml declara el MCP eur-lex en dependencies.mcp" bash -c "grep -q '^  
 check "apm.yml fija el MCP a 0.21.0" grep -qF '@cyanheads/eur-lex-mcp-server@0.21.0' "${package}/apm.yml"
 check "apm.yml no usa latest" bash -c "! grep -q 'eur-lex-mcp-server@latest' '${package}/apm.yml'"
 
+# apm.yml: el MCP context7 viaja con el paquete, fijado, en stdio y sin escribir la clave.
+check "apm.yml declara el MCP context7 en dependencies.mcp" bash -c "grep -q '^  mcp:' '${package}/apm.yml' && grep -qF -- '- name: context7' '${package}/apm.yml'"
+check "apm.yml fija context7 a 4.9.9" grep -qF '@upstash/context7-mcp@4.9.9' "${package}/apm.yml"
+check "apm.yml no usa context7@latest" bash -c "! grep -q 'context7-mcp@latest' '${package}/apm.yml'"
+check "apm.yml declara context7 en stdio con npx -y" bash -c "awk '/- name: context7/,/env:/' '${package}/apm.yml' | grep -q 'transport: stdio' && awk '/- name: context7/,/env:/' '${package}/apm.yml' | grep -qF 'command: npx'"
+check "apm.yml pasa CONTEXT7_API_KEY por nombre, no por valor" bash -c "awk '/- name: context7/,0' '${package}/apm.yml' | grep -qF 'CONTEXT7_API_KEY: \"\${CONTEXT7_API_KEY}\"'"
+
+# La skill setup-context7 no existe: ni carpeta, ni prompt, ni test, ni llamadas al script.
+check "no queda la carpeta de setup-context7" test ! -e "${skills}/setup-context7"
+check "no queda el prompt de setup-context7" test ! -e "${package}/opencode-commands/.apm/prompts/setup-context7.prompt.md"
+check "no queda el test de setup-context7" test ! -e "${package}/tests/setup-context7.test.mjs"
+check "ningún agente ni skill llama al script de setup-context7" bash -c "! grep -rq 'setup-context7.mjs' '${package}/.apm'"
+
 # delivery-workflow: consultas legales sin gastar ronda.
 dw="${work}/delivery-workflow.md"
 cat "${skills}/delivery-workflow/SKILL.md" "${skills}"/delivery-workflow/references/*.md >"$dw"
@@ -720,7 +765,7 @@ check "delivery-workflow corrige en el paso 3.7 lo de solo documentación sin ta
 check "delivery-workflow mantiene la task de code-developer si el fallo pide código" grep -qF 'Si alguna pide cambiar código o tests, también si se mezclan con documentación, añade la task de `code-developer`' "$dw"
 check "concept-developer distingue la comprobación fallida del paso 3.7" bash -c "grep -qF 'corrígelas en esta misma llamada, sin añadir task' '${package}/.apm/agents/concept-developer.agent.md' && grep -qF 'Con comprobaciones fallidas de una ronda de código no cambia' '${package}/.apm/agents/concept-developer.agent.md'"
 for agent in code-developer code-tester concept-developer concept-tester; do
-  check "${agent} escribe el reporte en Reporte: y devuelve 5 líneas" bash -c "grep -qF 'reporte completo en el fichero de la línea \`Reporte:\` del encargo, fuera del repositorio' '${package}/.apm/agents/${agent}.agent.md' && grep -qF 'como mucho 5 líneas' '${package}/.apm/agents/${agent}.agent.md' && grep -qF 'devuelve el reporte completo en el chat y di por qué' '${package}/.apm/agents/${agent}.agent.md'"
+  check "${agent} escribe el reporte en Reporte:, lo publica y devuelve 10 líneas" bash -c "grep -qF 'reporte completo en el fichero de la línea \`Reporte:\` del encargo, fuera del repositorio' '${package}/.apm/agents/${agent}.agent.md' && grep -qF 'como mucho 10 líneas' '${package}/.apm/agents/${agent}.agent.md' && grep -qF 'devuelve el reporte completo en el chat y di por qué' '${package}/.apm/agents/${agent}.agent.md'"
 done
 check "concept-tester solo escribe su reporte" grep -qF 'El único fichero que escribe es su reporte' "${package}/.apm/agents/concept-tester.agent.md"
 check "delivery-workflow abre el encargo de cierre de documentación en sesión nueva" grep -qF 'El encargo de documentación final del cierre (paso 3.1) es la excepción: se abre siempre en sesión nueva' "$dw"
@@ -749,7 +794,7 @@ check "delivery-workflow limpia el contexto entre rondas, antes del cierre y ant
 check "delivery-workflow conserva el estado final antes del cierre" grep -qF 'el estado final (número de la última ronda y su veredicto)' "$dw"
 check "delivery-workflow descarta el reporte del concept-tester que falló antes del paso 3.7" bash -c 'grep -qF "no vuelvas a usar el reporte del \`concept-tester\` que falló" "$1" && grep -qF "su diff" "$1"' _ "$dw"
 check "delivery-workflow pide Reporte: en el encargo de los cuatro agentes del ciclo, con ruta por llamada y vuelta al chat" bash -c 'grep -qF "El encargo a \`code-developer\`, \`code-tester\`, \`concept-developer\` y \`concept-tester\` añade una línea \`Reporte: <ruta>\`" "$1" && grep -qF "uno por llamada" "$1" && grep -qF "\`<tmp>/delivery-<N>-r<ronda>-<paso>/<agente>.md\`" "$1" && grep -qF "sufijo \`-2\`" "$1" && grep -qF "devuelve el reporte completo en el chat" "$1"' _ "$dw"
-check "delivery-workflow lee las listas del fichero de reporte en los pasos 2.3 y 3.3, con vuelta al chat" bash -c '[[ $(grep -cF "lee el fichero de la línea \`Reporte:\` del encargo: las listas no caben en las 5 líneas. Si ese fichero no existe o el agente devolvió el reporte completo en el chat, las toma de su respuesta" "$1") -ge 2 ]] && grep -qF "Construye el comentario \`<!-- Ronda N -->\` con las 5 líneas de cada agente" "$1" && grep -qF "Construye el comentario \`<!-- Cierre -->\` con las 5 líneas de cada agente" "$1"' _ "$dw"
+check "delivery-workflow toma las listas de lo que devuelve cada agente en los pasos 2.3 y 3.3, con el fichero solo si no caben" bash -c '[[ $(grep -cF "No leas el fichero de la línea \`Reporte:\` del encargo: solo si el agente dice que sus hallazgos no caben en lo que devolvió, toma de ese fichero los que faltan. Si ese fichero no existe o el agente devolvió el reporte completo en el chat, las toma de su respuesta" "$1") -ge 2 ]] && grep -qF "Construye el comentario \`<!-- Ronda N -->\` con las líneas que devolvió cada agente" "$1" && grep -qF "Construye el comentario \`<!-- Cierre -->\` con las líneas que devolvió cada agente" "$1"' _ "$dw"
 check "delivery-workflow no cita ids de la spec de una issue" bash -c "! grep -qE '\\b(RF|RNF|CB|H)-[0-9]{2}\\b' '$dw'"
 
 # setup-discord-notifications: skill instalable y apagada por defecto.
@@ -1150,6 +1195,41 @@ check "pull-changes --simple en un worktree falla con staging abierta en otro" b
 cd "${work}/lote"
 check "pull-changes en la copia principal sigue adelantando staging" "$pull"
 check "staging queda en origin/staging" test "$(git rev-parse staging)" = "$(git rev-parse origin/staging)"
+
+real_git=$(command -v git)
+mkdir -p "${work}/git-env"
+cat >"${work}/git-env/git" <<GIT
+#!/usr/bin/env bash
+case "\$1" in
+  fetch|push) echo "\$1 prompt=\${GIT_TERMINAL_PROMPT:-} ssh=\${GIT_SSH_COMMAND:-}" >>"\$FAKE_GIT_ENV" ;;
+esac
+exec "$real_git" "\$@"
+GIT
+chmod +x "${work}/git-env/git"
+export FAKE_GIT_ENV="${work}/git-env.log"
+for script in manage-branch pull-changes launch-push setup-simple-mode; do
+  check "${script} desactiva las preguntas de git" grep -qx 'export GIT_TERMINAL_PROMPT=0' "${skills}/${script}/scripts/${script}.sh"
+done
+: >"$FAKE_GIT_ENV"
+env -u GIT_SSH_COMMAND PATH="${work}/git-env:${PATH}" "$pull" >/dev/null 2>&1
+check "pull-changes hace fetch sin preguntas" grep -qx 'fetch prompt=0 ssh=ssh -o BatchMode=yes' "$FAKE_GIT_ENV"
+: >"$FAKE_GIT_ENV"
+GIT_SSH_COMMAND="ssh -i propia" PATH="${work}/git-env:${PATH}" "$pull" >/dev/null 2>&1
+check "pull-changes respeta el GIT_SSH_COMMAND de la persona" grep -qx 'fetch prompt=0 ssh=ssh -i propia' "$FAKE_GIT_ENV"
+: >"$FAKE_GIT_ENV"
+git config core.sshCommand "ssh -i configurada"
+env -u GIT_SSH_COMMAND PATH="${work}/git-env:${PATH}" "$pull" >/dev/null 2>&1
+git config --unset core.sshCommand
+check "pull-changes respeta el core.sshCommand de la persona" grep -qx 'fetch prompt=0 ssh=' "$FAKE_GIT_ENV"
+: >"$FAKE_GIT_ENV"
+(cd "$wt" && env -u GIT_SSH_COMMAND PATH="${work}/git-env:${PATH}" "${skills}/launch-push/scripts/launch-push.sh" >/dev/null 2>&1)
+check "launch-push sube sin preguntas" grep -qx 'push prompt=0 ssh=ssh -o BatchMode=yes' "$FAKE_GIT_ENV"
+: >"$FAKE_GIT_ENV"
+env -u GIT_SSH_COMMAND PATH="${work}/git-env:${PATH}" "$branch_sh" 17 feat sin-preguntas >/dev/null 2>&1
+check "manage-branch hace fetch sin preguntas" grep -qx 'fetch prompt=0 ssh=ssh -o BatchMode=yes' "$FAKE_GIT_ENV"
+git switch -q staging
+check "manage-branch --worktree=RUTA acepta una ruta que empieza por guion" "$branch_sh" 18 feat ruta-guion "--worktree=-guion"
+check "el worktree de la ruta con guion está en su rama" test "$(git -C "${work}/lote/-guion" rev-parse --abbrev-ref HEAD)" = 18-feat-ruta-guion
 
 
 echo
