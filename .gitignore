@@ -20,5 +20,3 @@ __pycache__/
 
 .vscode/
 
-# Copia local de trabajo de Langfuse: no se versiona.
-.wip-langfuse-backup/

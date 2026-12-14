@@ -253,15 +253,15 @@ export function readPersonalData(text) {
   return result;
 }
 
-// --- Registro local de trazas (monitoreo local, p. ej. Langfuse con setup-langfuse) ---
+// --- Registro local de trazas (monitoreo local con Phoenix, activado con setup-phoenix) ---
 // Solo lee señales del proyecto: esta skill no activa ni configura el monitoreo.
 
-export const TRACE_HOST_KEY = "LANGFUSE_HOST";
+export const TRACE_HOST_KEY = "PHOENIX_COLLECTOR_ENDPOINT";
 export const TRACE_RETENTION_DAYS = 30;
-const TRACE_COMPOSE = ".langfuse/docker-compose.yml";
-const TRACE_PLUGIN_DIR = ".opencode/plugins/delivery-workflow-langfuse";
+const TRACE_COMPOSE = ".phoenix/docker-compose.yml";
+const TRACE_PLUGIN_DIR = ".opencode/plugins/delivery-workflow-phoenix";
 const TRACE_HOOK_FILES = [".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json"];
-const TRACE_DOC = "docs/LANGFUSE.md";
+const TRACE_DOC = "docs/PHOENIX.md";
 
 const hasEnvKey = (text, key, commented = false) => {
   if (text === null || text === undefined) return false;
@@ -282,7 +282,7 @@ export function traceMonitoringReport(root) {
   if (compose) sources.push(TRACE_COMPOSE);
   for (const rel of TRACE_HOOK_FILES) {
     const text = readIfExists(join(root, rel));
-    if (text !== null && /setup-langfuse[\/\\]scripts[\/\\]telemetry/.test(text)) sources.push(rel);
+    if (text !== null && /setup-phoenix[\/\\]scripts[\/\\]telemetry/.test(text)) sources.push(rel);
   }
   if (existsSync(join(root, TRACE_PLUGIN_DIR))) sources.push(TRACE_PLUGIN_DIR);
   if (documented && !sources.includes(".env.example")) sources.push(".env.example");
