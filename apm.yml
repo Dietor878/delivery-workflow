@@ -8,6 +8,7 @@ targets: [opencode, claude, cursor, codex]
 dependencies:
   apm:
     - ./opencode-commands
+    - ./rules-guard-claude
   mcp:
     - name: eur-lex
       registry: false

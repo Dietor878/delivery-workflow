@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+// Hook PreToolUse de Claude Code: rechaza las llamadas que rompen las reglas del flujo.
+// Sin dependencias y sin estado. Cada regla vive en `rules/` y devuelve null o el motivo del rechazo.
+// Si el script falla por un error propio, deja pasar la llamada y escribe el error por stderr.
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseCommands } from "./lib/shell.mjs";
+
+/** Reglas activas, en orden. Añadir una es añadir su fichero a esta lista. */
+export const RULE_FILES = [
+  "r1-force-push.mjs",
+  "r2-no-verify.mjs",
+  "r3-named-files.mjs",
+  "r4-merge-by-person.mjs",
+];
+
+/** Llamada normalizada que reciben las reglas. */
+export function normalize(input) {
+  const toolInput = input.tool_input && typeof input.tool_input === "object" ? input.tool_input : {};
+  return {
+    tool: String(input.tool_name ?? ""),
+    input: toolInput,
+    agentType: typeof input.agent_type === "string" && input.agent_type ? input.agent_type : null,
+    cwd: typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd(),
+    commands: input.tool_name === "Bash" ? parseCommands(toolInput.command) : [],
+  };
+}
+
+/** Devuelve el motivo del primer rechazo, o null si la llamada pasa. */
+export async function evaluate(input, files = RULE_FILES, onError = (message) => process.stderr.write(`${message}\n`)) {
+  const call = normalize(input);
+  for (const file of files) {
+    try {
+      const rule = await import(pathToFileURL(fileURLToPath(new URL(`./rules/${file}`, import.meta.url))).href);
+      const reason = rule.check(call);
+      if (reason) return reason;
+    } catch (error) {
+      onError(`rules-guard: la regla ${file} falló y se ignora: ${error?.stack ?? error}`);
+    }
+  }
+  return null;
+}
+
+async function main() {
+  let text = "";
+  for await (const chunk of process.stdin) text += chunk;
+  const reason = await evaluate(JSON.parse(text));
+  if (reason) {
+    process.stdout.write(
+      `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } })}\n`,
+    );
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main().catch((error) => {
+    process.stderr.write(`rules-guard: error propio, la llamada pasa: ${error?.stack ?? error}\n`);
+  });
+}
