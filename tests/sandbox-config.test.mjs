@@ -52,12 +52,12 @@ function checkCodex(base) {
   assert.deepEqual(findKeys(c, FORBIDDEN_KEYS), [], "claves prohibidas en la config de Codex");
 }
 
-const APM = "apm.yml";
-
-function parseYaml(base, rel) {
-  const out = execFileSync("ruby", ["-ryaml", "-rjson", "-e",
-    'puts JSON.dump(YAML.load_file(ARGV[0]))', join(base, rel)], { encoding: "utf8" });
-  return JSON.parse(out);
+// La rama local staging y, si no existe (como en el CI), origin/staging.
+function stagingRef() {
+  const ref = ["refs/heads/staging", "refs/remotes/origin/staging"]
+    .find((r) => spawnSync("git", ["rev-parse", "--verify", "--quiet", `${r}^{commit}`], { cwd: root }).status === 0);
+  assert.ok(ref, "no hay ref base para comparar: no existe la rama local staging ni origin/staging (tráela con `git fetch origin staging`)");
+  return ref;
 }
 
 const readJson = (base, rel) => JSON.parse(readFileSync(join(base, rel), "utf8"));
@@ -84,38 +84,17 @@ test("cursor networkPolicy", () => {
   checkCursor(root);
 });
 
-const hasApm = spawnSync("apm", ["--version"], { encoding: "utf8" }).status === 0;
-const hasRuby = spawnSync("ruby", ["-v"], { encoding: "utf8" }).status === 0;
-
-const mcpPath = join(root, MCP_FILES[0]);
-const mcpSkip = !existsSync(mcpPath)
-  ? "no existe .mcp.json en esta copia (clon fresco sin `apm install`): regenéralo con `apm install`"
-  : !hasRuby ? "ruby no está instalado" : false;
-
-test("mcp de .mcp.json igual que apm.yml", { skip: mcpSkip }, () => {
-  const declared = parseYaml(root, APM).dependencies?.mcp ?? [];
-  const actual = readJson(root, MCP_FILES[0]).mcpServers ?? {};
-  assert.deepEqual(
-    Object.keys(actual).sort(),
-    declared.map((s) => s.name).sort(),
-    "servidores MCP de .mcp.json distintos de los declarados en apm.yml"
-  );
-  for (const server of declared) {
-    const entry = actual[server.name];
-    assert.ok(entry, `falta ${server.name} en .mcp.json`);
-    assert.equal(entry.command, server.command, `comando distinto para ${server.name}`);
-    assert.deepEqual(entry.args, server.args, `args o versión distintos para ${server.name}`);
-    assert.deepEqual(
-      Object.keys(entry.env ?? {}).sort(),
-      Object.keys(server.env ?? {}).sort(),
-      `claves de entorno distintas para ${server.name}`
-    );
-  }
+test("mcp de .mcp.json igual que staging", () => {
+  const diff = spawnSync("git", ["diff", "--exit-code", stagingRef(), "--", ...MCP_FILES], { cwd: root, encoding: "utf8" });
+  assert.equal(diff.status, 0, `hay diferencias con staging:\n${diff.stdout}${diff.stderr}`);
 });
 
 test("codex perfil github-net", { skip: tomlSkip }, () => {
   checkCodex(root);
 });
+
+const hasApm = spawnSync("apm", ["--version"], { encoding: "utf8" }).status === 0;
+const hasRuby = spawnSync("ruby", ["-v"], { encoding: "utf8" }).status === 0;
 
 test("apm install conserva claves", { skip: !hasApm ? "apm no está instalado" : !hasRuby ? "ruby no está instalado" : tomlSkip }, () => {
   const work = mkdtempSync(join(tmpdir(), "delivery-workflow-sandbox-"));

@@ -29,7 +29,7 @@ Este repositorio es el paquete: su fuente son las skills y los agentes de `.apm/
 
 Lo que genera `apm install` es de tu máquina y no se sube: `apm_modules/`, `apm.lock.yaml`, los directorios de tu herramienta y, con opencode, `opencode.json` (en `.gitignore`). No los edites a mano: cambia `.apm/` y vuelve a ejecutar `apm install --target …`.
 
-Los cambios de MCP en `apm.yml` sí se suben: commitea `.codex/config.toml` tal como lo regenera `apm install` en la misma pull request. `.mcp.json` es derivado de `apm.yml`: cada máquina lo regenera con `apm install` y no se restaura a git (está en `.gitignore`).
+Los cambios de MCP en `apm.yml` sí se suben: commitea `.mcp.json` y `.codex/config.toml` tal como los regenera `apm install` en la misma pull request.
 
 ## Reglas
 

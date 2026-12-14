@@ -9,7 +9,6 @@ apm.lock.yaml
 !.codex/config.toml
 .opencode/
 opencode.json
-.mcp.json
 .claude/agents/
 .claude/skills/
 .cursor/agents/
