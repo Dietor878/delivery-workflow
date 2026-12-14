@@ -164,14 +164,15 @@ if [[ "$mode" == status ]]; then
   exit 0
 fi
 
-# La línea que encadena el hook del paquete en uno ajeno: ruta de este script desde la raíz si está dentro.
+# La línea que encadena el hook del paquete en uno ajeno. Lleva la ruta absoluta de este script: el hook
+# ajeno corre también en otros worktrees, que quizá no tienen la skill en la misma ruta relativa.
+# Si el script ya no está, avisa por stderr y deja pasar el commit.
 self=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
-reach=$self
-[[ "$self" == "${root}/"* ]] && reach=${self#"${root}/"}
 chain_line() {
   local args='"$@"'
   [[ "$1" == commit-msg ]] && args='"$1"'
-  printf 'if [ -f "%s" ]; then bash "%s" --run %s %s || exit $?; fi %s' "$reach" "$reach" "$1" "$args" "$marker"
+  printf 'if [ -f "%s" ]; then bash "%s" --run %s %s || exit $?; else echo "delivery-workflow: no encuentro %s. El hook %s no se ha comprobado." >&2; fi %s' \
+    "$self" "$self" "$1" "$args" "$self" "$1" "$marker"
 }
 
 if [[ -n "$custom" ]]; then
