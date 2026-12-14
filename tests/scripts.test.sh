@@ -703,6 +703,19 @@ check "apm.yml declara el MCP eur-lex en dependencies.mcp" bash -c "grep -q '^  
 check "apm.yml fija el MCP a 0.21.0" grep -qF '@cyanheads/eur-lex-mcp-server@0.21.0' "${package}/apm.yml"
 check "apm.yml no usa latest" bash -c "! grep -q 'eur-lex-mcp-server@latest' '${package}/apm.yml'"
 
+# apm.yml: el MCP context7 viaja con el paquete, fijado, en stdio y sin escribir la clave.
+check "apm.yml declara el MCP context7 en dependencies.mcp" bash -c "grep -q '^  mcp:' '${package}/apm.yml' && grep -qF -- '- name: context7' '${package}/apm.yml'"
+check "apm.yml fija context7 a 4.9.9" grep -qF '@upstash/context7-mcp@4.9.9' "${package}/apm.yml"
+check "apm.yml no usa context7@latest" bash -c "! grep -q 'context7-mcp@latest' '${package}/apm.yml'"
+check "apm.yml declara context7 en stdio con npx -y" bash -c "awk '/- name: context7/,/env:/' '${package}/apm.yml' | grep -q 'transport: stdio' && awk '/- name: context7/,/env:/' '${package}/apm.yml' | grep -qF 'command: npx'"
+check "apm.yml pasa CONTEXT7_API_KEY por nombre, no por valor" bash -c "awk '/- name: context7/,0' '${package}/apm.yml' | grep -qF 'CONTEXT7_API_KEY: \"\${CONTEXT7_API_KEY}\"'"
+
+# La skill setup-context7 no existe: ni carpeta, ni prompt, ni test, ni llamadas al script.
+check "no queda la carpeta de setup-context7" test ! -e "${skills}/setup-context7"
+check "no queda el prompt de setup-context7" test ! -e "${package}/opencode-commands/.apm/prompts/setup-context7.prompt.md"
+check "no queda el test de setup-context7" test ! -e "${package}/tests/setup-context7.test.mjs"
+check "ningún agente ni skill llama al script de setup-context7" bash -c "! grep -rq 'setup-context7.mjs' '${package}/.apm'"
+
 # delivery-workflow: consultas legales sin gastar ronda.
 dw="${work}/delivery-workflow.md"
 cat "${skills}/delivery-workflow/SKILL.md" "${skills}"/delivery-workflow/references/*.md >"$dw"
@@ -1150,6 +1163,41 @@ check "pull-changes --simple en un worktree falla con staging abierta en otro" b
 cd "${work}/lote"
 check "pull-changes en la copia principal sigue adelantando staging" "$pull"
 check "staging queda en origin/staging" test "$(git rev-parse staging)" = "$(git rev-parse origin/staging)"
+
+real_git=$(command -v git)
+mkdir -p "${work}/git-env"
+cat >"${work}/git-env/git" <<GIT
+#!/usr/bin/env bash
+case "\$1" in
+  fetch|push) echo "\$1 prompt=\${GIT_TERMINAL_PROMPT:-} ssh=\${GIT_SSH_COMMAND:-}" >>"\$FAKE_GIT_ENV" ;;
+esac
+exec "$real_git" "\$@"
+GIT
+chmod +x "${work}/git-env/git"
+export FAKE_GIT_ENV="${work}/git-env.log"
+for script in manage-branch pull-changes launch-push setup-simple-mode; do
+  check "${script} desactiva las preguntas de git" grep -qx 'export GIT_TERMINAL_PROMPT=0' "${skills}/${script}/scripts/${script}.sh"
+done
+: >"$FAKE_GIT_ENV"
+env -u GIT_SSH_COMMAND PATH="${work}/git-env:${PATH}" "$pull" >/dev/null 2>&1
+check "pull-changes hace fetch sin preguntas" grep -qx 'fetch prompt=0 ssh=ssh -o BatchMode=yes' "$FAKE_GIT_ENV"
+: >"$FAKE_GIT_ENV"
+GIT_SSH_COMMAND="ssh -i propia" PATH="${work}/git-env:${PATH}" "$pull" >/dev/null 2>&1
+check "pull-changes respeta el GIT_SSH_COMMAND de la persona" grep -qx 'fetch prompt=0 ssh=ssh -i propia' "$FAKE_GIT_ENV"
+: >"$FAKE_GIT_ENV"
+git config core.sshCommand "ssh -i configurada"
+env -u GIT_SSH_COMMAND PATH="${work}/git-env:${PATH}" "$pull" >/dev/null 2>&1
+git config --unset core.sshCommand
+check "pull-changes respeta el core.sshCommand de la persona" grep -qx 'fetch prompt=0 ssh=' "$FAKE_GIT_ENV"
+: >"$FAKE_GIT_ENV"
+(cd "$wt" && env -u GIT_SSH_COMMAND PATH="${work}/git-env:${PATH}" "${skills}/launch-push/scripts/launch-push.sh" >/dev/null 2>&1)
+check "launch-push sube sin preguntas" grep -qx 'push prompt=0 ssh=ssh -o BatchMode=yes' "$FAKE_GIT_ENV"
+: >"$FAKE_GIT_ENV"
+env -u GIT_SSH_COMMAND PATH="${work}/git-env:${PATH}" "$branch_sh" 17 feat sin-preguntas >/dev/null 2>&1
+check "manage-branch hace fetch sin preguntas" grep -qx 'fetch prompt=0 ssh=ssh -o BatchMode=yes' "$FAKE_GIT_ENV"
+git switch -q staging
+check "manage-branch --worktree=RUTA acepta una ruta que empieza por guion" "$branch_sh" 18 feat ruta-guion "--worktree=-guion"
+check "el worktree de la ruta con guion está en su rama" test "$(git -C "${work}/lote/-guion" rev-parse --abbrev-ref HEAD)" = 18-feat-ruta-guion
 
 
 echo
