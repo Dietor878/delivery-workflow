@@ -284,7 +284,7 @@
         "notes": [
           "OpenCode modela subagentes como sesiones hijas (session.created con parentID), no como SubagentStart/Stop de hooks stdin.",
           "Los agentes del paquete usan mode: all para lanzarse como subagente en OpenCode 2; el nombre del agente vive en el evento/agent, no en un hook Subagent*.",
-          "No inventar eventos SubagentStart/Stop: mapear parentID + agent al span de subagente."
+          "No inventar eventos SubagentStart/Stop: mapear parentID + agent al span de subagente. Ninguna sesión emite span propio (session.created solo correlaciona): el span de ejecución de cada subagente cuelga del span de la sesión madre, que Phoenix no recibe, y sale como raíz dentro de la misma traza; se localiza por trace_id y por los metadatos del ciclo."
         ]
       },
       "tokens": {

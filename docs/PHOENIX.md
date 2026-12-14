@@ -84,7 +84,7 @@ El orquestador pasa el encargo a cada subagente con cuatro líneas fijas: `Issue
 
 **Una traza por sesión del orquestador.** Como una sesión lleva una sola issue, la traza es la de esa issue. El chat de un lote crea varias issues sin ejecutar su ciclo: su traza es la de ese chat, y cada issue tiene la de su worktree. `scripts/telemetry/correlation.mjs` calcula el `traceId` a partir de la sesión raíz: la del orquestador. Los eventos de un subagente que llegan con otra sesión (una sesión hija en opencode, una conversación hija en Cursor) se resuelven hacia ella con el mapa `.phoenix/telemetry-sessions/_roots.json`.
 
-**Un span por subagente, con duración.** Cada subagente tiene un `spanId` estable, hijo del span de la sesión. Su arranque (`SubagentStart`) no se envía: guarda la hora. Su parada envía el span con esa hora de inicio y `duration_ms`. El resto de eventos del orquestador cuelgan del span de la sesión, y los de un subagente, del suyo.
+**Un span por subagente, con duración.** Cada subagente tiene un `spanId` estable, hijo del span de la sesión. Su arranque (`SubagentStart`) no se envía: guarda la hora. Su parada envía el span con esa hora de inicio y `duration_ms`. El resto de eventos del orquestador cuelgan del span de la sesión, y los de un subagente, del suyo. En OpenCode el plugin arma su propio árbol de spans y el script común solo unifica la traza (ver «Límite de jerarquía»).
 
 **Atributos del span.** Cada evento se envía como un span OTLP en protobuf con estas claves, que Phoenix interpreta de forma nativa:
 
@@ -131,6 +131,7 @@ En OpenCode:
 - **Encargo.** Se lee del inbox (`item.payload.text`) y del `input.prompt` del tool `subagent`, y se hereda en hijas y continuaciones.
 - **Uso acumulado.** `session.usage.updated` y `session.usage.recorded` traen el uso acumulado de la sesión; solo se guarda como `metadata.cumulativeUsage`, para no contar dos veces el mismo consumo.
 - **Límite de eventos.** No hay eventos `SubagentStart`/`Stop` ni allowlist de sandbox de proyecto.
+- **Límite de jerarquía.** Ninguna sesión emite span propio: `session.created` solo sirve para correlacionar. El span de ejecución de cada subagente (`session.execution.*`) toma como padre el span de la sesión madre, que Phoenix no recibe, y lo mismo ocurre con los eventos que cuelgan directamente de una sesión. Por eso los subagentes salen como raíces dentro de la traza de la sesión, no colgando de ella. Se encuentran por su `trace_id`, que comparten con la sesión raíz, o filtrando por los metadatos del ciclo: issue, ronda, task y subagente.
 - **Envío.** Lanza `node send.mjs` con `spawn(process.env.NODE ?? "node", [script], …)`, no `process.execPath`, que en OpenCode Desktop/Electron es `opencode-cli`, no Node. `cwd` es la raíz del proyecto, `env` es `process.env`, y el evento va como JSON por stdin.
 - **Errores.** No traga errores: registra un diagnóstico sin secretos por stderr (`child.on("error", …)`, `stderr`, `close`, `exit`), sin imprimir claves ni payload. No rompe el agente; un fallo de envío encola en `.phoenix/telemetry-queue/`.
 
@@ -141,7 +142,7 @@ En OpenCode Desktop, tras `setup-phoenix apply --tool opencode`, `/reload` y `OP
 1. `setup-phoenix detect --tool opencode` muestra `hooks.opencode.registered`, `loaded`, `subscribe`, `testSend` (y `sent` si `PHOENIX_COLLECTOR_ENDPOINT` está definida y Phoenix responde); no aparecen secretos.
 2. No se ven errores silenciados del plugin; los diagnósticos sin secretos van a stderr con prefijo `[delivery-workflow.phoenix]`.
 3. `.phoenix/telemetry-queue/` no queda con ficheros de fallo (o está vacía); se vacía en el siguiente envío.
-4. En `http://127.0.0.1:6006`, el proyecto `delivery-workflow` muestra la traza nueva, con la sesión y los subagentes.
+4. En `http://127.0.0.1:6006`, el proyecto `delivery-workflow` muestra la traza nueva con los spans de la sesión y de los subagentes; los subagentes salen como raíces dentro de esa traza (ver «Límite de jerarquía»).
 5. `setup-phoenix apply --tool opencode` no pisa un arreglo local del plugin; `.opencode/` y `.agents/` están ignorados por git.
 
 ## Feedback desde las trazas
