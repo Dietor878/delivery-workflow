@@ -164,7 +164,7 @@ test("cierre_fallo_de_documentacion_se_corrige_en_3_7", () => {
   assert.match(step7, /Si todas piden cambiar solo documentación, la spec o el plan, ese `concept-developer` las corrige en esa misma llamada y no añade task/);
   assert.match(step7, /el cierre siguiente lanza solo `concept-tester`, sobre los ficheros y secciones que esa llamada cambió/);
   assert.match(step7, /sin otro `concept-developer` por esas comprobaciones/);
-  assert.match(step7, /Tras una corrección hecha en la llamada, la ronda siguiente es solo el cierre nuevo: no lanza `code-developer` ni `code-tester`, y gasta ronda/);
+  assert.match(step7, /Tras una corrección hecha en la llamada, la ronda siguiente es solo el cierre nuevo: no lanza `code-developer` ni `code-tester`\. Las dos primeras veces por issue no gasta ronda; desde la tercera, sí/);
   assert.match(step7, /- \*\*Contexto:\*\* Antes de lanzar `concept-developer`, resume en pocas líneas la huella, las tasks pendientes, las comprobaciones fallidas, las observaciones anotadas, las respuestas legales y el primer `CL-NN` libre/);
   const step2 = readFileSync(SKILL, "utf8").split("3. **Cierre del bloque:**")[1].split("\n   2. ")[1].split("\n")[0];
   assert.match(step2, /que revisa el bloque entero; tras una corrección hecha en la llamada del paso 3\.7, solo los ficheros y secciones que esa llamada cambió\./);

@@ -117,7 +117,7 @@ El **bloque** son las tasks de `code-developer` de la issue. Para el **Ciclo lit
       - **Encargo:** `concept-developer` con las comprobaciones fallidas, como en el paso 2.5, y que viene del cierre del bloque (paso 3.7).
       - **Solo documentación:** Si todas piden cambiar solo documentación, la spec o el plan, ese `concept-developer` las corrige en esa misma llamada y no añade task; su línea 2 dice «corrección hecha en la llamada». Lleva sus ficheros y secciones cambiados hasta el cierre siguiente, cuyo paso 3.1 no lanza `concept-developer`: su task entra en `Tasks:` si `concept-tester` pasa. Así el cierre siguiente lanza solo `concept-tester`, sobre los ficheros y secciones que esa llamada cambió, sin otro `concept-developer` por esas comprobaciones.
       - **Código o tests:** Si alguna pide cambiar código o tests, también si se mezclan con documentación, añade la task de `code-developer` y la ronda siguiente la implementa; su línea 2 dice «task añadida».
-      - **Ronda:** Tras una corrección hecha en la llamada, la ronda siguiente es solo el cierre nuevo: no lanza `code-developer` ni `code-tester`, y gasta ronda.
+      - **Ronda:** Tras una corrección hecha en la llamada, la ronda siguiente es solo el cierre nuevo: no lanza `code-developer` ni `code-tester`. Las dos primeras veces por issue no gasta ronda; desde la tercera, sí.
 4. **Consultas legales:** Si un reporte trae «Consultas legales». No gasta ronda (detalle en `references/flows.md`).
    1. Un `legal-advisor` nuevo, una sola vez, con el bloque fijo (`Task: -`) y todas las consultas. Publica las respuestas en la issue.
    2. Sus huecos se preguntan a la persona en una tanda, con su respuesta recomendada.
