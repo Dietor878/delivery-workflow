@@ -747,6 +747,7 @@ check "no queda la carpeta de setup-context7" test ! -e "${skills}/setup-context
 check "no queda el prompt de setup-context7" test ! -e "${package}/opencode-commands/.apm/prompts/setup-context7.prompt.md"
 check "no queda el test de setup-context7" test ! -e "${package}/tests/setup-context7.test.mjs"
 check "ningún agente ni skill llama al script de setup-context7" bash -c "! grep -rq 'setup-context7.mjs' '${package}/.apm'"
+check "README y docs no nombran la skill setup-context7" bash -c "! grep -rq 'setup-context7' '${package}/README.md' '${package}/docs'"
 
 # delivery-workflow: consultas legales sin gastar ronda.
 dw="${work}/delivery-workflow.md"
