@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-export const id = "delivery-workflow.langfuse";
+export const id = "delivery-workflow-phoenix";
 
 const EVENT_TYPES = [
   "session.created",
@@ -269,7 +269,7 @@ function ensureSession(props: JsonRecord): SessionState | null {
   return state;
 }
 
-const LOG_PREFIX = "[delivery-workflow.langfuse]";
+const LOG_PREFIX = "[delivery-workflow.phoenix]";
 const MAX_STDERR = 2000;
 const REDACTED = "[REDACTED]";
 
@@ -317,8 +317,8 @@ function logDiagnostic(message: string): void {
 
 function findSendScript(root: string): string | null {
   const candidates = [
-    join(root, ".agents/skills/setup-langfuse/scripts/telemetry/send.mjs"),
-    join(root, ".claude/skills/setup-langfuse/scripts/telemetry/send.mjs"),
+    join(root, ".agents/skills/setup-phoenix/scripts/telemetry/send.mjs"),
+    join(root, ".claude/skills/setup-phoenix/scripts/telemetry/send.mjs"),
   ];
   for (const path of candidates) if (existsSync(path)) return path;
   return null;

@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// setup-langfuse: detect / apply / reset [--drop-data]. JSON por stdout; textos en español.
+// setup-phoenix: detect / apply / reset [--drop-data]. JSON por stdout; textos en español.
 import { execFile as execFileCb } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -18,7 +17,7 @@ import { promisify } from "node:util";
 const execFile = promisify(execFileCb);
 const here = dirname(fileURLToPath(import.meta.url));
 
-export class SetupLangfuseError extends Error {
+export class SetupPhoenixError extends Error {
   constructor(message, code = 1) {
     super(message);
     this.code = code;
@@ -26,32 +25,31 @@ export class SetupLangfuseError extends Error {
 }
 
 export const ASSETS_DIR = join(here, "..", "assets");
-export const COMPOSE_TEMPLATE = join(ASSETS_DIR, "langfuse", "docker-compose.yml");
+export const COMPOSE_TEMPLATE = join(ASSETS_DIR, "phoenix", "docker-compose.yml");
 export const OPENCODE_PLUGIN_SRC = join(ASSETS_DIR, "opencode-plugin");
-export const LANGFUSE_DIR = ".langfuse";
+export const PHOENIX_DIR = ".phoenix";
 export const STATE_FILE = "apply-state.json";
-export const LANGFUSE_PORT = 3000;
-export const LANGFUSE_HOST_DEFAULT = `http://127.0.0.1:${LANGFUSE_PORT}`;
+export const PHOENIX_PORT = 6006;
+export const PHOENIX_HOST_DEFAULT = `http://127.0.0.1:${PHOENIX_PORT}`;
+export const COLLECTOR_ENV_KEY = "PHOENIX_COLLECTOR_ENDPOINT";
 export const RETENTION_DAYS = 30;
 // El juez no tiene modelo ni proveedor por defecto: la persona los configura.
 export const JUDGE_MODEL_DEFAULT = "";
 export const PROJECT_ENV_KEYS = [
-  "LANGFUSE_HOST",
-  "LANGFUSE_PUBLIC_KEY",
-  "LANGFUSE_SECRET_KEY",
-  "LANGFUSE_JUDGE_BASE_URL",
-  "LANGFUSE_JUDGE_API_KEY",
-  "LANGFUSE_JUDGE_MODEL",
+  COLLECTOR_ENV_KEY,
+  "PHOENIX_JUDGE_BASE_URL",
+  "PHOENIX_JUDGE_API_KEY",
+  "PHOENIX_JUDGE_MODEL",
 ];
-export const MARK = "setup-langfuse";
-export const OPENCODE_PLUGIN_DIR = ".opencode/plugins/delivery-workflow-langfuse";
+export const MARK = "setup-phoenix";
+export const OPENCODE_PLUGIN_DIR = ".opencode/plugins/delivery-workflow-phoenix";
 export const OPENCODE_PLUGIN_FILE = `${OPENCODE_PLUGIN_DIR}/index.ts`;
 
 // Rutas candidatas para el script común send.mjs (OpenCode V2 + Claude + paquete local).
 export const TELEMETRY_SCRIPT_CANDIDATES = [
-  ".agents/skills/setup-langfuse/scripts/telemetry/send.mjs",
-  ".claude/skills/setup-langfuse/scripts/telemetry/send.mjs",
-  ".apm/skills/setup-langfuse/scripts/telemetry/send.mjs",
+  ".agents/skills/setup-phoenix/scripts/telemetry/send.mjs",
+  ".claude/skills/setup-phoenix/scripts/telemetry/send.mjs",
+  ".apm/skills/setup-phoenix/scripts/telemetry/send.mjs",
 ];
 
 export const SANDBOX_ENTRIES = {
@@ -61,10 +59,10 @@ export const SANDBOX_ENTRIES = {
 };
 
 export const USAGE = [
-  "Uso: setup-langfuse.mjs <detect|apply|reset> --tool opencode|claude|cursor|codex [opciones]",
-  "  detect       Estado de Docker, contenedores, hooks, sandbox y variables LANGFUSE_* (sin secretos). No escribe.",
-  "  apply        Comprueba Docker; escribe .langfuse/, LANGFUSE_* en .env, sandbox localhost, hooks/plugin de telemetría; arranca compose.",
-  "  reset        Quita hooks/plugin y revierte sandbox/registro. Con --tool, solo los de esa herramienta. Con --drop-data borra también .langfuse/ de inmediato.",
+  "Uso: setup-phoenix.mjs <detect|apply|reset> --tool opencode|claude|cursor|codex [opciones]",
+  "  detect       Estado de Docker, contenedores, hooks, sandbox y variables PHOENIX_* (sin valores). No escribe.",
+  "  apply        Comprueba Docker; escribe .phoenix/, PHOENIX_COLLECTOR_ENDPOINT en .env, sandbox localhost, hooks/plugin de telemetría; arranca el contenedor de Phoenix.",
+  "  reset        Quita hooks/plugin y revierte sandbox/registro. Con --tool, solo los de esa herramienta. Con --drop-data borra también .phoenix/ de inmediato.",
   "--tool es obligatorio en detect y apply: la misma herramienta que en apm install --target. Solo se registra su adaptador.",
   "Opciones: --tool HERRAMIENTA  --drop-data  --root RUTA  --skip-docker",
 ].join("\n");
@@ -98,18 +96,18 @@ export function parseArgs(argv) {
     if (a === "--root") {
       const value = rest[++i];
       if (value === undefined || value === "" || value.startsWith("--")) {
-        throw new SetupLangfuseError("--root necesita una ruta.", 2);
+        throw new SetupPhoenixError("--root necesita una ruta.", 2);
       }
       opts.root = value;
     } else if (a === "--tool") {
       const value = rest[++i];
       if (value === undefined || value === "" || value.startsWith("--")) {
-        throw new SetupLangfuseError("--tool necesita una herramienta: opencode, claude, cursor o codex.", 2);
+        throw new SetupPhoenixError("--tool necesita una herramienta: opencode, claude, cursor o codex.", 2);
       }
       opts.tool = value;
     } else if (a === "--drop-data") opts.dropData = true;
     else if (a === "--skip-docker") opts.skipDocker = true;
-    else throw new SetupLangfuseError(`Argumento desconocido: ${a}\n${USAGE}`, 2);
+    else throw new SetupPhoenixError(`Argumento desconocido: ${a}\n${USAGE}`, 2);
   }
   return opts;
 }
@@ -140,7 +138,7 @@ function parseJson(text, label) {
   try {
     return JSON.parse(text);
   } catch {
-    throw new SetupLangfuseError(`${label} no es JSON válido.`, 3);
+    throw new SetupPhoenixError(`${label} no es JSON válido.`, 3);
   }
 }
 
@@ -159,7 +157,7 @@ export function parseEnv(text) {
   return values;
 }
 
-export function langfuseEnvPresence(text) {
+export function phoenixEnvPresence(text) {
   const values = text === null ? {} : parseEnv(text);
   return Object.fromEntries(PROJECT_ENV_KEYS.map((k) => [k, Boolean(values[k])]));
 }
@@ -210,19 +208,17 @@ export function removeEnvKeys(text, keys) {
 
 const ENV_EXAMPLE_BLOCK = [
   "",
-  "# Opcional. Monitoreo local con Langfuse (`setup-langfuse`). Sin LANGFUSE_HOST no se envían trazas.",
-  `# LANGFUSE_HOST=${LANGFUSE_HOST_DEFAULT}`,
-  "# LANGFUSE_PUBLIC_KEY=",
-  "# LANGFUSE_SECRET_KEY=",
+  "# Opcional. Monitoreo local con Phoenix (`setup-phoenix`). Sin PHOENIX_COLLECTOR_ENDPOINT no se envían trazas.",
+  `# ${COLLECTOR_ENV_KEY}=${PHOENIX_HOST_DEFAULT}`,
   "# Opcional. Juez de eval.mjs sin valor por defecto: configura el proveedor y el modelo.",
-  "# LANGFUSE_JUDGE_BASE_URL=",
-  "# LANGFUSE_JUDGE_API_KEY=",
-  "# LANGFUSE_JUDGE_MODEL=",
+  "# PHOENIX_JUDGE_BASE_URL=",
+  "# PHOENIX_JUDGE_API_KEY=",
+  "# PHOENIX_JUDGE_MODEL=",
 ].join("\n");
 
 export function ensureEnvExample(text) {
   const base = text === null ? "# Copia este fichero como `.env`.\n" : text;
-  if (/LANGFUSE_HOST/.test(base) && /LANGFUSE_JUDGE_MODEL/.test(base)) {
+  if (new RegExp(COLLECTOR_ENV_KEY).test(base) && /PHOENIX_JUDGE_MODEL/.test(base)) {
     return { text: base.endsWith("\n") ? base : `${base}\n`, result: "unchanged" };
   }
   const cleaned = base.replace(/\n*$/, "");
@@ -406,8 +402,8 @@ export function executablesApproveNotes(apmYmlText, packageRef = "venturars/deli
 // --- Hooks / plugin ---
 
 export function skillCommandPath(tool, adapterFile) {
-  if (tool === "claude") return `node "\${CLAUDE_PROJECT_DIR}/.agents/skills/setup-langfuse/scripts/telemetry/adapters/${adapterFile}"`;
-  return `node .agents/skills/setup-langfuse/scripts/telemetry/adapters/${adapterFile}`;
+  if (tool === "claude") return `node "\${CLAUDE_PROJECT_DIR}/.agents/skills/setup-phoenix/scripts/telemetry/adapters/${adapterFile}"`;
+  return `node .agents/skills/setup-phoenix/scripts/telemetry/adapters/${adapterFile}`;
 }
 
 function claudeHook(command) {
@@ -470,7 +466,7 @@ export function buildCodexHooks() {
 }
 
 function isOurClaudeCommand(command) {
-  return typeof command === "string" && command.includes("setup-langfuse/scripts/telemetry/adapters/claude.mjs");
+  return typeof command === "string" && command.includes("setup-phoenix/scripts/telemetry/adapters/claude.mjs");
 }
 
 export function mergeClaudeHooks(settingsText) {
@@ -570,7 +566,7 @@ function safeReason(e) {
  * - `loaded`: el módulo carga (import dinámico) y exporta `setup`.
  * - `subscribe`: `ctx.event.subscribe` existe y el plugin se suscribe.
  * - `testSend`: un envío de prueba real por el mismo camino `node send.mjs` (spawn + JSON stdin) no falla.
- * - `sent`: si el envío de prueba llegó a Langfuse (solo si hay LANGFUSE_* y responde; null si no se puede saber).
+ * - `sent`: si el envío de prueba llegó a Phoenix (solo si hay PHOENIX_COLLECTOR_ENDPOINT y responde; null si no se puede saber).
  * Sin secretos en `reasons`.
  */
 export async function checkOpenCodePlugin(root, opts = {}) {
@@ -641,25 +637,25 @@ export async function checkOpenCodePlugin(root, opts = {}) {
     return check;
   }
   try {
-    const testEvent = { type: "session.execution.succeeded", properties: { sessionID: "setup-langfuse-check", agent: "setup-langfuse-check" } };
+    const testEvent = { type: "session.execution.succeeded", properties: { sessionID: "setup-phoenix-check", agent: "setup-phoenix-check" } };
     const mapped = mapOpenCodeEvent ? mapOpenCodeEvent(testEvent) : {};
     const payload = {
       tool: "opencode",
       harnessEvent: "session.execution.succeeded",
-      sessionId: "setup-langfuse-check",
+      sessionId: "setup-phoenix-check",
       ...mapped,
-      sessionId: mapped.sessionId ?? "setup-langfuse-check",
+      sessionId: mapped.sessionId ?? "setup-phoenix-check",
       harnessEvent: mapped.harnessEvent ?? "session.execution.succeeded",
     };
-    // Envío de prueba sin escribir: no encola fallos (`SETUP_LANGFUSE_NO_QUEUE`).
-    const child = await spawnTelemetry(script, payload, root, { env: { ...process.env, SETUP_LANGFUSE_NO_QUEUE: "1" } });
+    // Envío de prueba sin escribir: no encola fallos (`SETUP_PHOENIX_NO_QUEUE`).
+    const child = await spawnTelemetry(script, payload, root, { env: { ...process.env, SETUP_PHOENIX_NO_QUEUE: "1" } });
     check.testSend = child?.ok === true;
     check.sent = child?.result?.sent === true ? true : child?.result ? false : null;
     if (!check.testSend) {
       check.reasons.push(`envío de prueba no completado${child?.error ? `: ${child.error}` : ""}`);
     }
     if (child?.result?.sent === false && child?.result?.reason) {
-      check.reasons.push(`envío de prueba no llegó a Langfuse: ${child.result.reason}`);
+      check.reasons.push(`envío de prueba no llegó a Phoenix: ${child.result.reason}`);
     }
   } catch (e) {
     check.reasons.push(`envío de prueba falló: ${safeReason(e)}`);
@@ -671,9 +667,9 @@ export async function hooksPresence(root, opts = {}) {
   const claude = readText(join(root, ".claude", "settings.json"));
   const cursor = readText(join(root, ".cursor", "hooks.json"));
   const codex = readText(join(root, ".codex", "hooks.json"));
-  const claudeHas = claude ? /setup-langfuse\/scripts\/telemetry\/adapters\/claude\.mjs/.test(claude) : false;
-  const cursorHas = cursor ? /setup-langfuse\/scripts\/telemetry\/adapters\/cursor\.mjs/.test(cursor) : false;
-  const codexHas = codex ? /setup-langfuse\/scripts\/telemetry\/adapters\/codex\.mjs/.test(codex) : false;
+  const claudeHas = claude ? /setup-phoenix\/scripts\/telemetry\/adapters\/claude\.mjs/.test(claude) : false;
+  const cursorHas = cursor ? /setup-phoenix\/scripts\/telemetry\/adapters\/cursor\.mjs/.test(cursor) : false;
+  const codexHas = codex ? /setup-phoenix\/scripts\/telemetry\/adapters\/codex\.mjs/.test(codex) : false;
   const opencode = await checkOpenCodePlugin(root, opts.opencode ?? {});
   return {
     claude: { file: ".claude/settings.json", registered: claudeHas },
@@ -683,87 +679,33 @@ export async function hooksPresence(root, opts = {}) {
   };
 }
 
-// --- Langfuse dir / compose ---
+// --- Carpeta .phoenix / compose ---
 
-export function ensureLangfuseDir(root) {
-  const dir = join(root, LANGFUSE_DIR);
-  mkdirSync(dir, { recursive: true });
+export function ensurePhoenixDir(root) {
+  const dir = join(root, PHOENIX_DIR);
+  mkdirSync(join(dir, "data"), { recursive: true });
   const ignore = join(dir, ".gitignore");
   if (readText(ignore) !== "*\n") writeFileSync(ignore, "*\n");
   return dir;
 }
 
-// Actualiza únicamente la imagen antigua de ClickHouse y conserva el Compose local.
-export function updateLegacyClickHouseImage(compose) {
-  const servicePattern = /(^  clickhouse:\r?\n)([\s\S]*?)(?=^  [^\s#][^:\r\n]*:|^[^\s#][^:\r\n]*:|$(?![\s\S]))/m;
-  return compose.replace(servicePattern, (service, header, body) =>
-    header + body.replace(
-      /^    image: docker\.io\/clickhouse\/clickhouse-server:24\.8\.14\.39(?=\r?$)/m,
-      "    image: docker.io/clickhouse/clickhouse-server:25.12.11.4",
-    ),
-  );
-}
-
-function ensureComposeTemplate(root) {
-  const composeDest = join(root, LANGFUSE_DIR, "docker-compose.yml");
-  if (!existsSync(composeDest)) {
-    cpSync(COMPOSE_TEMPLATE, composeDest);
-    return;
+// Escribe el compose de la plantilla. Un compose editado a mano se conserva y se avisa.
+export function writeComposeFile(root, previousHash) {
+  ensurePhoenixDir(root);
+  const rel = `${PHOENIX_DIR}/docker-compose.yml`;
+  const dest = join(root, rel);
+  const template = readFileSync(COMPOSE_TEMPLATE, "utf8");
+  const existing = readText(dest);
+  if (existing === template) return { path: rel, result: "unchanged", hash: sha256(template) };
+  if (existing !== null && !(previousHash && sha256(existing) === previousHash)) {
+    return { path: rel, result: "conserved", hash: previousHash ?? null, warning: conservedWarning(rel) };
   }
-  const currentCompose = readFileSync(composeDest, "utf8");
-  const updatedCompose = updateLegacyClickHouseImage(currentCompose);
-  if (updatedCompose !== currentCompose) writeFileSync(composeDest, updatedCompose, "utf8");
-}
-
-export function writeComposeFiles(root, secrets) {
-  const dir = ensureLangfuseDir(root);
-  ensureComposeTemplate(root);
-  const envLines = Object.entries(secrets).map(([k, v]) => `${k}=${v}`);
-  writeAtomic(join(dir, ".env"), `${envLines.join("\n")}\n`);
-  return { dir, compose: `${LANGFUSE_DIR}/docker-compose.yml` };
-}
-
-export function generateSecrets(random = randomBytes) {
-  const postgresPassword = random(16).toString("hex");
-  const minioPassword = random(16).toString("hex");
-  const redisAuth = random(16).toString("hex");
-  const clickhousePassword = random(16).toString("hex");
-  const publicKey = `pk-lf-${random(16).toString("hex")}`;
-  const secretKey = `sk-lf-${random(32).toString("hex")}`;
-  const userPassword = random(12).toString("hex");
-  return {
-    TELEMETRY_ENABLED: "false",
-    NEXTAUTH_URL: LANGFUSE_HOST_DEFAULT,
-    POSTGRES_USER: "postgres",
-    POSTGRES_PASSWORD: postgresPassword,
-    POSTGRES_DB: "postgres",
-    DATABASE_URL: `postgresql://postgres:${postgresPassword}@postgres:5432/postgres`,
-    SALT: random(16).toString("hex"),
-    ENCRYPTION_KEY: random(32).toString("hex"),
-    NEXTAUTH_SECRET: random(32).toString("hex"),
-    CLICKHOUSE_USER: "clickhouse",
-    CLICKHOUSE_PASSWORD: clickhousePassword,
-    REDIS_AUTH: redisAuth,
-    MINIO_ROOT_USER: "minio",
-    MINIO_ROOT_PASSWORD: minioPassword,
-    LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: minioPassword,
-    LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: minioPassword,
-    LANGFUSE_INIT_ORG_ID: "delivery-workflow",
-    LANGFUSE_INIT_ORG_NAME: "delivery-workflow",
-    LANGFUSE_INIT_PROJECT_ID: "delivery-workflow",
-    LANGFUSE_INIT_PROJECT_NAME: "delivery-workflow",
-    LANGFUSE_INIT_PROJECT_PUBLIC_KEY: publicKey,
-    LANGFUSE_INIT_PROJECT_SECRET_KEY: secretKey,
-    LANGFUSE_INIT_USER_EMAIL: "local@langfuse.local",
-    LANGFUSE_INIT_USER_NAME: "local",
-    LANGFUSE_INIT_USER_PASSWORD: userPassword,
-    _publicKey: publicKey,
-    _secretKey: secretKey,
-  };
+  writeAtomic(dest, template);
+  return { path: rel, result: existing === null ? "created" : "updated", hash: sha256(template) };
 }
 
 function loadState(root) {
-  const text = readText(join(root, LANGFUSE_DIR, STATE_FILE));
+  const text = readText(join(root, PHOENIX_DIR, STATE_FILE));
   if (!text) return null;
   try {
     return JSON.parse(text);
@@ -773,8 +715,8 @@ function loadState(root) {
 }
 
 function saveState(root, state) {
-  ensureLangfuseDir(root);
-  writeAtomic(join(root, LANGFUSE_DIR, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`);
+  ensurePhoenixDir(root);
+  writeAtomic(join(root, PHOENIX_DIR, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`);
 }
 
 // --- Docker ---
@@ -792,10 +734,10 @@ export async function checkDocker(run = tryRun) {
 }
 
 export async function composeStatus(root, run = tryRun) {
-  const compose = join(root, LANGFUSE_DIR, "docker-compose.yml");
-  if (!existsSync(compose)) return { exists: false, running: false, detail: `${LANGFUSE_DIR}/docker-compose.yml ausente` };
-  const ps = await run("docker", ["compose", "-f", compose, "--env-file", join(root, LANGFUSE_DIR, ".env"), "ps", "--format", "json"], {
-    cwd: join(root, LANGFUSE_DIR),
+  const compose = join(root, PHOENIX_DIR, "docker-compose.yml");
+  if (!existsSync(compose)) return { exists: false, running: false, detail: `${PHOENIX_DIR}/docker-compose.yml ausente` };
+  const ps = await run("docker", ["compose", "-f", compose, "ps", "--format", "json"], {
+    cwd: join(root, PHOENIX_DIR),
     timeout: 60000,
   });
   if (!ps.ok) return { exists: true, running: false, detail: "docker compose ps falló" };
@@ -824,55 +766,82 @@ export async function composeStatus(root, run = tryRun) {
 }
 
 export async function composeUp(root, run = tryRun) {
-  const dir = join(root, LANGFUSE_DIR);
+  const dir = join(root, PHOENIX_DIR);
   const compose = join(dir, "docker-compose.yml");
-  const envFile = join(dir, ".env");
-  const r = await run("docker", ["compose", "-f", compose, "--env-file", envFile, "up", "-d"], { cwd: dir, timeout: 600000 });
-  if (!r.ok) throw new SetupLangfuseError(`No se pudo arrancar Langfuse con Docker Compose: ${r.out}`, 4);
+  const r = await run("docker", ["compose", "-f", compose, "up", "-d"], { cwd: dir, timeout: 600000 });
+  if (!r.ok) throw new SetupPhoenixError(`No se pudo arrancar Phoenix con Docker Compose: ${r.out}`, 4);
   return { result: "started", detail: r.out || "docker compose up -d" };
 }
 
 export async function composeDown(root, run = tryRun, { volumes = false } = {}) {
-  const dir = join(root, LANGFUSE_DIR);
+  const dir = join(root, PHOENIX_DIR);
   const compose = join(dir, "docker-compose.yml");
   if (!existsSync(compose)) return { result: "missing" };
-  const args = ["compose", "-f", compose, "--env-file", join(dir, ".env"), "down"];
+  const args = ["compose", "-f", compose, "down"];
   if (volumes) args.push("-v");
   const r = await run("docker", args, { cwd: dir, timeout: 180000 });
   return { result: r.ok ? "stopped" : "failed", detail: r.out };
 }
 
-export const LANGFUSE_TOOLS = ["opencode", "claude", "cursor", "codex"];
+function safeName(e) {
+  return e && typeof e === "object" && typeof e.name === "string" ? e.name : "Error";
+}
+
+// GET /healthz de Phoenix desde el equipo. No lanza: devuelve el estado.
+export async function checkHealth(host = PHOENIX_HOST_DEFAULT, { fetchImpl = fetch, timeoutMs = 2000 } = {}) {
+  const url = `${String(host).replace(/\/+$/, "")}/healthz`;
+  try {
+    const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
+    return { ok: res.ok === true, status: res.status ?? null, url };
+  } catch (e) {
+    return { ok: false, status: null, url, reason: safeName(e) };
+  }
+}
+
+export async function waitForHealth(host, { fetchImpl = fetch, attempts = 45, delayMs = 2000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  let last = { ok: false, status: null, reason: "sin intentos" };
+  for (let i = 0; i < attempts; i++) {
+    last = await checkHealth(host, { fetchImpl });
+    if (last.ok) return last;
+    if (i < attempts - 1) await sleep(delayMs);
+  }
+  return last;
+}
+
+export const PHOENIX_TOOLS = ["opencode", "claude", "cursor", "codex"];
 
 export function requireTool(tool, command = "apply") {
   if (!tool) {
-    throw new SetupLangfuseError(
-      `${command} necesita --tool ${LANGFUSE_TOOLS.join("|")}: la misma herramienta que en apm install --target. Solo se registra su adaptador.`,
+    throw new SetupPhoenixError(
+      `${command} necesita --tool ${PHOENIX_TOOLS.join("|")}: la misma herramienta que en apm install --target. Solo se registra su adaptador.`,
       2,
     );
   }
-  if (!LANGFUSE_TOOLS.includes(tool)) throw new SetupLangfuseError(`Herramienta desconocida: ${tool}. Usa ${LANGFUSE_TOOLS.join("|")}.`, 2);
+  if (!PHOENIX_TOOLS.includes(tool)) throw new SetupPhoenixError(`Herramienta desconocida: ${tool}. Usa ${PHOENIX_TOOLS.join("|")}.`, 2);
   return tool;
 }
 
 // --- Órdenes ---
 
-export async function detect({ root, tool, run = tryRun, hooks = {} }) {
+export async function detect({ root, tool, run = tryRun, hooks = {}, fetchImpl = fetch }) {
   requireTool(tool, "detect");
   const docker = await checkDocker(run);
   const containers = docker.ok ? await composeStatus(root, run) : { exists: false, running: false, detail: "Docker no disponible" };
   const envText = readText(join(root, ".env"));
+  const envValues = envText === null ? {} : parseEnv(envText);
+  const host = envValues[COLLECTOR_ENV_KEY] || PHOENIX_HOST_DEFAULT;
+  const health = containers.running ? await checkHealth(host, { fetchImpl }) : { ok: false, status: null, reason: "contenedor no en marcha" };
   const presence = await hooksPresence(root, hooks);
-  const others = LANGFUSE_TOOLS.filter((t) => t !== tool && presence[t]?.registered);
+  const others = PHOENIX_TOOLS.filter((t) => t !== tool && presence[t]?.registered);
   return {
     tool,
     docker,
-    containers,
+    containers: { ...containers, health },
     hooks: presence,
     otherToolsRegistered: others,
     sandbox: sandboxPresence(root),
-    env: { exists: envText !== null, keysPresent: langfuseEnvPresence(envText) },
-    langfuseDir: { exists: existsSync(join(root, LANGFUSE_DIR)) },
+    env: { exists: envText !== null, keysPresent: phoenixEnvPresence(envText) },
+    phoenixDir: { exists: existsSync(join(root, PHOENIX_DIR)) },
     retentionDays: RETENTION_DAYS,
   };
 }
@@ -970,12 +939,13 @@ function unregisterTool(root, tool, state, warnings, { sandboxEntries } = {}) {
   return { hooks, sandbox };
 }
 
-export async function apply({ root, tool, run = tryRun, random = randomBytes, skipDocker = false }) {
+export async function apply({ root, tool, run = tryRun, skipDocker = false, fetchImpl = fetch, sleep, attempts }) {
   requireTool(tool, "apply");
   const warnings = [];
   const notes = [
     `Retención documentada de trazas locales: ${RETENTION_DAYS} días. reset --drop-data borra los datos de inmediato.`,
-    "El envío de telemetría queda condicionado a LANGFUSE_HOST en el .env; sin ella los hooks no envían.",
+    `El envío de telemetría queda condicionado a ${COLLECTOR_ENV_KEY} en el .env; sin ella los hooks no envían.`,
+    "Phoenix corre sin autenticación y solo es accesible desde 127.0.0.1. Solo una instancia puede usar el puerto 6006 a la vez.",
     `Solo se registra el adaptador de ${tool}; los de otras herramientas que esta skill dejó antes se quitan.`,
     ...executablesApproveNotes(readText(join(root, "apm.yml"))),
   ];
@@ -983,48 +953,33 @@ export async function apply({ root, tool, run = tryRun, random = randomBytes, sk
   let docker = { ok: true, detail: "omitido (--skip-docker)" };
   if (!skipDocker) {
     docker = await checkDocker(run);
-    if (!docker.ok) throw new SetupLangfuseError(`${docker.detail} No se ha escrito nada.`, 3);
+    if (!docker.ok) throw new SetupPhoenixError(`${docker.detail} No se ha escrito nada.`, 3);
   }
 
   const existingState = loadState(root);
-  const hasComposeEnv = existsSync(join(root, LANGFUSE_DIR, ".env"));
-  const secrets = hasComposeEnv ? null : generateSecrets(random);
+  const files = { ...(existingState?.files ?? {}) };
 
-  // Si ya hay claves en .env, las reutiliza.
-  const envExisting = parseEnv(readText(join(root, ".env")) ?? "");
-  const composeEnv = hasComposeEnv ? parseEnv(readText(join(root, LANGFUSE_DIR, ".env")) ?? "") : {};
-  const publicKey =
-    envExisting.LANGFUSE_PUBLIC_KEY ||
-    secrets?._publicKey ||
-    composeEnv.LANGFUSE_INIT_PROJECT_PUBLIC_KEY ||
-    existingState?.publicKey;
-  const secretKey =
-    envExisting.LANGFUSE_SECRET_KEY ||
-    secrets?._secretKey ||
-    composeEnv.LANGFUSE_INIT_PROJECT_SECRET_KEY ||
-    existingState?.secretKey;
-  if (!publicKey || !secretKey) throw new SetupLangfuseError("No se pudieron determinar LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY.", 3);
+  // Carpeta .phoenix/ y contenedor primero: si Docker falla, no quedan hooks ni variable.
+  const composeFile = writeComposeFile(root, existingState?.files?.[`${PHOENIX_DIR}/docker-compose.yml`]);
+  if (composeFile.warning) warnings.push(composeFile.warning);
+  files[composeFile.path] = composeFile.hash;
 
-  if (secrets) {
-    writeComposeFiles(root, Object.fromEntries(Object.entries(secrets).filter(([k]) => !k.startsWith("_"))));
-  } else {
-    ensureLangfuseDir(root);
-    ensureComposeTemplate(root);
+  let compose = { result: "skipped", detail: "Docker omitido" };
+  let health = null;
+  if (!skipDocker) {
+    compose = await composeUp(root, run);
+    health = await waitForHealth(PHOENIX_HOST_DEFAULT, { fetchImpl, sleep, attempts });
+    if (!health.ok) {
+      warnings.push(`Phoenix aún no responde en ${PHOENIX_HOST_DEFAULT}/healthz: los eventos se encolan hasta que arranque.`);
+    }
   }
 
   // .env del proyecto
   const envPath = join(root, ".env");
   const envBefore = readText(envPath);
-  const optionalJudgeKeys = Object.fromEntries(
-    ["LANGFUSE_JUDGE_BASE_URL", "LANGFUSE_JUDGE_API_KEY", "LANGFUSE_JUDGE_MODEL"]
-      .filter((key) => envExisting[key])
-      .map((key) => [key, envExisting[key]]),
-  );
+  const envExisting = parseEnv(envBefore ?? "");
   const envNext = upsertEnvKeys(envBefore, {
-    LANGFUSE_HOST: envExisting.LANGFUSE_HOST || LANGFUSE_HOST_DEFAULT,
-    LANGFUSE_PUBLIC_KEY: publicKey,
-    LANGFUSE_SECRET_KEY: secretKey,
-    ...optionalJudgeKeys,
+    [COLLECTOR_ENV_KEY]: envExisting[COLLECTOR_ENV_KEY] || PHOENIX_HOST_DEFAULT,
   });
   writeAtomic(envPath, envNext);
   const envResult = envBefore === null ? "created" : envBefore === envNext ? "unchanged" : "updated";
@@ -1038,10 +993,9 @@ export async function apply({ root, tool, run = tryRun, random = randomBytes, sk
   // para que una herramienta que importa hooks de otra (Cursor lee .claude/) no duplique eventos.
   const hooks = {};
   const sandbox = {};
-  const files = { ...(existingState?.files ?? {}) };
   const sandboxState = { ...(existingState?.sandbox ?? {}) };
   const presence = await hooksPresence(root, { opencode: { testSend: false } });
-  for (const other of LANGFUSE_TOOLS.filter((t) => t !== tool)) {
+  for (const other of PHOENIX_TOOLS.filter((t) => t !== tool)) {
     if (!presence[other]?.registered) {
       hooks[other] = { result: "missing" };
       continue;
@@ -1063,27 +1017,19 @@ export async function apply({ root, tool, run = tryRun, random = randomBytes, sk
   Object.assign(files, registered.files);
 
   saveState(root, {
-    version: 2,
+    version: 1,
     tool,
     retentionDays: RETENTION_DAYS,
-    publicKey,
-    secretKey,
-    secretsPreserved: true,
     sandbox: sandboxState,
     files,
   });
 
-  let compose = { result: "skipped", detail: "Docker omitido" };
-  if (!skipDocker) {
-    compose = await composeUp(root, run);
-  }
-
   return {
     tool,
     docker,
-    compose,
-    langfuseDir: LANGFUSE_DIR,
-    env: { path: ".env", result: envResult, keysPresent: langfuseEnvPresence(envNext) },
+    compose: { ...compose, file: composeFile.path, fileResult: composeFile.result, health },
+    phoenixDir: PHOENIX_DIR,
+    env: { path: ".env", result: envResult, keysPresent: phoenixEnvPresence(envNext) },
     envExample: { path: ".env.example", result: example.result },
     sandbox,
     hooks,
@@ -1097,7 +1043,7 @@ export async function reset({ root, tool = null, dropData = false, run = tryRun,
   if (tool) requireTool(tool, "reset");
   const warnings = [];
   const state = loadState(root);
-  const tools = tool ? [tool] : LANGFUSE_TOOLS;
+  const tools = tool ? [tool] : PHOENIX_TOOLS;
   const hooks = {};
   const sandbox = {};
   for (const t of tools) {
@@ -1106,7 +1052,7 @@ export async function reset({ root, tool = null, dropData = false, run = tryRun,
     if (removed.sandbox) sandbox[t] = removed.sandbox;
   }
 
-  // Con --tool solo se quita ese adaptador: las claves, el compose y los datos siguen.
+  // Con --tool solo se quita ese adaptador: la variable, el compose y los datos siguen.
   if (tool) {
     if (state) {
       const next = { ...state, sandbox: { ...(state.sandbox ?? {}) }, files: { ...(state.files ?? {}) } };
@@ -1117,25 +1063,25 @@ export async function reset({ root, tool = null, dropData = false, run = tryRun,
   }
 
   const envPath = join(root, ".env");
-  const envRemoved = removeEnvKeys(readText(envPath), PROJECT_ENV_KEYS);
+  const envRemoved = removeEnvKeys(readText(envPath), [COLLECTOR_ENV_KEY]);
   if (envRemoved.text !== null) writeAtomic(envPath, envRemoved.text);
 
   let compose = { result: "skipped" };
-  if (!skipDocker && existsSync(join(root, LANGFUSE_DIR, "docker-compose.yml"))) {
+  if (!skipDocker && existsSync(join(root, PHOENIX_DIR, "docker-compose.yml"))) {
     compose = await composeDown(root, run, { volumes: dropData });
   }
 
   let data = { dropped: false };
   if (dropData) {
-    rmSync(join(root, LANGFUSE_DIR), { recursive: true, force: true });
-    data = { dropped: true, path: `${LANGFUSE_DIR}/` };
-  } else if (state) {
-    // Quita el estado de apply pero conserva datos/compose
     try {
-      rmSync(join(root, LANGFUSE_DIR, STATE_FILE), { force: true });
-    } catch {
-      /* ignore */
+      rmSync(join(root, PHOENIX_DIR), { recursive: true, force: true });
+    } catch (e) {
+      throw new SetupPhoenixError(`No se pudo borrar ${PHOENIX_DIR}/ (${safeName(e)}). Bórrala a mano con los permisos que haga falta.`, 5);
     }
+    data = { dropped: true, path: `${PHOENIX_DIR}/` };
+  } else if (state) {
+    // Quita el estado de apply pero conserva datos y compose.
+    rmSync(join(root, PHOENIX_DIR, STATE_FILE), { force: true });
   }
 
   return {
@@ -1154,9 +1100,9 @@ export async function reset({ root, tool = null, dropData = false, run = tryRun,
 
 export async function run(argv) {
   const opts = parseArgs(argv);
-  if (!["detect", "apply", "reset"].includes(opts.command)) throw new SetupLangfuseError(USAGE, 2);
+  if (!["detect", "apply", "reset"].includes(opts.command)) throw new SetupPhoenixError(USAGE, 2);
   if (opts.dropData && opts.command !== "reset") {
-    throw new SetupLangfuseError("--drop-data solo aplica con reset.", 2);
+    throw new SetupPhoenixError("--drop-data solo aplica con reset.", 2);
   }
   if (opts.command !== "reset") requireTool(opts.tool, opts.command);
   const root = await resolveRoot(opts);
@@ -1172,6 +1118,6 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     .then((out) => console.log(out))
     .catch((e) => {
       console.error(e.message);
-      process.exit(e instanceof SetupLangfuseError ? e.code : 1);
+      process.exit(e instanceof SetupPhoenixError ? e.code : 1);
     });
 }

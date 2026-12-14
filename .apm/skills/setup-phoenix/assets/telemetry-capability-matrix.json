@@ -1,14 +1,14 @@
 {
   "version": 1,
   "researchedAt": "2026-12-01",
-  "scope": "Prueba de telemetría para delivery-workflow: Claude Code, Cursor, Codex y OpenCode. Fija capacidades reales de hooks/plugins/OTEL y límites sin inventar paridad (CB-03).",
+  "scope": "Prueba de telemetría para delivery-workflow: Claude Code, Cursor, Codex y OpenCode. Fija capacidades reales de hooks/plugins/OTEL y límites sin inventar paridad.",
   "productDecision": {
     "primaryPath": "harness_hooks_or_plugin_to_shared_node_script",
     "rationale": [
       "La correlación exige parsear el formato fijo del encargo (issue, huella, ronda, task) y los marcadores <!-- Ronda N --> / <!-- Cierre -->; el OTEL nativo de cada herramienta no conoce ese contrato.",
-      "RF-07 pide enmascarado, cola local y exit 0; eso vive en un script Node compartido, no en cada exportador nativo.",
+      "El envío exige enmascarado, cola local y exit 0; eso vive en un script Node compartido, no en cada exportador nativo.",
       "Claude Code no reenvía OTEL_* a subprocesses de hooks; Cursor OTEL nativo es Enterprise y sin traces; Codex ignora `otel` en `.codex/config.toml` de proyecto.",
-      "Langfuse local acepta OTLP/HTTP en `/api/public/otel` (self-hosted ≥ 3.22.0); el script común puede usar SDK Langfuse u OTLP/HTTP. No gRPC."
+      "Phoenix local acepta OTLP/HTTP en protobuf en `/v1/traces`, con el proyecto en la cabecera `x-project-name`; el script común lo envía con su codificador propio. No gRPC."
     ],
     "nativeOtelRole": "opcional_secundario_nunca_unico",
     "sessionModel": "session≈issue; trace≈ejecución del orquestador; span≈subagente; modelo y tokens en el span cuando la herramienta los aporte"
@@ -44,7 +44,7 @@
       "sandboxAllowlist": {
         "file": ".claude/settings.json",
         "path": "sandbox.network.allowedDomains",
-        "notes": "RF-05: añadir localhost (y puerto Langfuse si hace falta) sin activar sandbox.enabled"
+        "notes": "añadir localhost y 127.0.0.1 sin activar sandbox.enabled"
       },
       "lifecycleEvents": {
         "sessionStart": "SessionStart",
@@ -115,7 +115,7 @@
       "sandboxAllowlist": {
         "file": ".cursor/sandbox.json",
         "path": "networkPolicy.allow",
-        "notes": "RF-05: añadir localhost sin networkPolicy.default amplio"
+        "notes": "añadir localhost sin networkPolicy.default amplio"
       },
       "lifecycleEvents": {
         "sessionStart": "sessionStart",
@@ -193,7 +193,7 @@
       "sandboxAllowlist": {
         "file": ".codex/config.toml",
         "path": "permissions.<profile>.network.domains (+ features.network_proxy)",
-        "notes": "RF-05: permitir localhost / 127.0.0.1 en el perfil de red del proyecto sin activar sandbox modo amplio. features.network_proxy.allow_local_binding existe pero es más amplio; preferir allow exacto de localhost/puerto."
+        "notes": "permitir localhost / 127.0.0.1 en el perfil de red del proyecto sin activar sandbox modo amplio. features.network_proxy.allow_local_binding existe pero es más amplio; preferir allow exacto de localhost/puerto."
       },
       "lifecycleEvents": {
         "sessionStart": "SessionStart",
@@ -259,7 +259,7 @@
       "sandboxAllowlist": {
         "file": null,
         "path": null,
-        "notes": "RF-05 nombra .claude/settings.json, .cursor/sandbox.json y .codex/config.toml. OpenCode no tiene allowlist de sandbox de proyecto equivalente en este repo; documentar como N/A, no inventar fichero."
+        "notes": "El sandbox de proyecto está en .claude/settings.json, .cursor/sandbox.json y .codex/config.toml. OpenCode no tiene allowlist de sandbox de proyecto equivalente; documentar como N/A, no inventar fichero."
       },
       "lifecycleEvents": {
         "sessionCreated": "session.created",
@@ -272,7 +272,7 @@
         "userPrompt": "session.inbox.enqueued",
         "step": ["session.step.started", "session.step.ended", "session.step.failed"],
         "usage": ["session.usage.updated", "session.usage.recorded"],
-        "usageRole": "Uso acumulado de la sesión como metadata.cumulativeUsage, no como fuente de tokens ni de coste",
+        "usageRole": "Uso acumulado de la sesión: no es fuente de tokens del span",
         "toolHookPre": "tool.hook(\"execute.before\")",
         "toolHookPost": "tool.hook(\"execute.after\")",
         "toolEvents": ["session.tool.called", "session.tool.success", "session.tool.failed"]
@@ -281,7 +281,7 @@
         "parityWithPackageAgents": "different_model",
         "identityFields": ["sessionID", "parentID", "agent"],
         "notes": [
-          "CB-03: OpenCode modela subagentes como sesiones hijas (session.created con parentID), no como SubagentStart/Stop de hooks stdin.",
+          "OpenCode modela subagentes como sesiones hijas (session.created con parentID), no como SubagentStart/Stop de hooks stdin.",
           "Los agentes del paquete usan mode: all para lanzarse como subagente en OpenCode 2; el nombre del agente vive en el evento/agent, no en un hook Subagent*.",
           "No inventar eventos SubagentStart/Stop: mapear parentID + agent al span de subagente."
         ]
@@ -289,11 +289,11 @@
       "tokens": {
         "inHookPayload": "yes",
         "sources": [
-          "session.step.ended.tokens / cost (única fuente de consumo por paso)",
+          "session.step.ended.tokens (única fuente de consumo por paso; el coste no se envía)",
           "session.step.failed.tokens opcional"
         ],
         "absentOn": [
-          "session.usage.updated y session.usage.recorded: el plugin deja los campos planos de tokens y coste en null y guarda el acumulado solo en metadata.cumulativeUsage"
+          "session.usage.updated y session.usage.recorded: el plugin deja los campos de tokens en null"
         ]
       },
       "model": {
@@ -318,7 +318,7 @@
   },
   "parityLimits": [
     {
-      "id": "CB-03-subagent-tree",
+      "id": "subagent-tree",
       "summary": "No hay el mismo árbol de subagentes en las cuatro herramientas.",
       "detail": "Claude/Cursor/Codex exponen start/stop de subagente vía hooks con tipos distintos. OpenCode usa sesiones hijas (parentID). El adaptador documenta el mapeo local; el metadato `subagent` se rellena con el mejor identificador disponible (agent_type, subagent_type, agent id, o nombre parseado del encargo), sin fingir el mismo árbol."
     },
@@ -339,8 +339,8 @@
     },
     {
       "id": "opencode-no-project-sandbox-file",
-      "summary": "OpenCode sin fichero de sandbox de proyecto en RF-05.",
-      "detail": "setup-langfuse no inventa allowlist OpenCode; solo documenta N/A."
+      "summary": "OpenCode sin fichero de sandbox de proyecto.",
+      "detail": "setup-phoenix no inventa allowlist OpenCode; solo documenta N/A."
     },
     {
       "id": "codex-otel-project-ignored",
@@ -350,7 +350,7 @@
     {
       "id": "claude-strips-otel-env",
       "summary": "Claude no pasa OTEL_* a hooks.",
-      "detail": "El script lee LANGFUSE_* del .env del proyecto / fichero propio, no del entorno OTEL del padre."
+      "detail": "El script lee PHOENIX_COLLECTOR_ENDPOINT del .env del proyecto / fichero propio, no del entorno OTEL del padre."
     }
   ],
   "sources": [
@@ -410,9 +410,9 @@
       "url": "https://github.com/anomalyco/opencode/blob/dev/packages/schema/src/session-event.ts"
     },
     {
-      "tool": "langfuse",
-      "title": "OpenTelemetry endpoint (local /api/public/otel)",
-      "url": "https://langfuse.com/integrations/native/opentelemetry"
+      "tool": "phoenix",
+      "title": "Phoenix: enviar trazas por OTLP (/v1/traces)",
+      "url": "https://arize.com/docs/phoenix"
     },
     {
       "tool": "ecosystem",
