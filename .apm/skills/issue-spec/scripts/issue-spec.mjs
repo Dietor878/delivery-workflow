@@ -403,7 +403,7 @@ export function readParts(body, { section, task, round, audience } = {}) {
   return parts.join("\n\n");
 }
 
-// Resumen compacto para el orquestador: estado, huella, recuento de casillas y primera task sin marcar.
+// Resumen compacto para el orquestador: estado, huella, recuento de casillas, primera task sin marcar y la de cada agente.
 export function formatStatus(body) {
   const parsed = parseBody(body);
   const huella = hashTop(parsed.top);
@@ -414,19 +414,30 @@ export function formatStatus(body) {
     .filter((block) => /^\s*- \[[ xX]\] \*\*TASK-\d+:\*\*/.test(block));
   let checked = 0;
   let next = "ninguna";
+  const byAgent = new Map();
   for (const block of blocks) {
     const match = block.match(/^\s*- \[([ xX])\] \*\*(TASK-\d+):\*\*\s*(.*)$/m);
     if (!match) continue;
     if (match[1].toLowerCase() === "x") {
       checked += 1;
-    } else if (next === "ninguna") {
-      const agent = block.match(/\*\*Agente:\*\*\s*`([^`]+)`/)?.[1];
-      const round = taskRound(block);
+      continue;
+    }
+    const agent = block.match(/\*\*Agente:\*\*\s*`([^`]+)`/)?.[1];
+    const round = taskRound(block);
+    if (next === "ninguna") {
       const meta = [agent, round ? `ronda ${round}` : null].filter(Boolean).join(", ");
       next = `${match[2]}${meta ? ` (${meta})` : ""}: ${match[3].trim()}`;
     }
+    if (agent && !byAgent.has(agent)) byAgent.set(agent, `${agent} ${match[2]}${round ? ` (ronda ${round})` : ""}`);
   }
-  return [`Estado: ${state}`, `Huella: ${huella}`, `Tasks: ${checked}/${blocks.length} marcadas`, `Siguiente: ${next}`].join("\n");
+  const perAgent = byAgent.size ? [...byAgent.values()].join(", ") : "ninguna";
+  return [
+    `Estado: ${state}`,
+    `Huella: ${huella}`,
+    `Tasks: ${checked}/${blocks.length} marcadas`,
+    `Siguiente: ${next}`,
+    `Por agente: ${perAgent}`,
+  ].join("\n");
 }
 
 // Tasks marcadas que no figuran en ninguna línea «Tasks:». Las de la fase Pull request (agente `orquestador`,
