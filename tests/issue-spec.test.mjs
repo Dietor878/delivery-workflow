@@ -933,9 +933,34 @@ test("status devuelve Estado, Huella, recuento de tasks y siguiente task sin mar
       `Huella: ${hashTop(TOP)}`,
       "Tasks: 1/3 marcadas",
       "Siguiente: TASK-02 (code-developer, ronda 1): Primera capa",
+      "Por agente: code-developer TASK-02 (ronda 1)",
     ].join("\n"),
   );
-  assert.match(formatStatus(TOP), /Estado: sin spec[\s\S]*Tasks: 0\/0 marcadas\nSiguiente: ninguna/);
+  assert.match(formatStatus(TOP), /Estado: sin spec[\s\S]*Tasks: 0\/0 marcadas\nSiguiente: ninguna\nPor agente: ninguna$/);
+});
+
+test("status da la primera task sin marcar de cada agente aunque la siguiente sea de otro", () => {
+  const body = [
+    TOP,
+    "## Spec",
+    "> Estado: **Borrador** · Creada: 2026-12-14 · Aprobada: —",
+    "## Tasks",
+    "- [ ] **TASK-01:** Suite inicial\n  - **Agente:** `code-tester`\n  - **Ronda:** 0",
+    "- [x] **TASK-02:** Primera capa\n  - **Agente:** `code-developer`\n  - **Ronda:** 1",
+    "- [ ] **TASK-03:** Segunda capa\n  - **Agente:** `code-developer`\n  - **Ronda:** 2",
+    "- [ ] **TASK-04:** Documentación\n  - **Agente:** `concept-developer`",
+    "- [ ] **TASK-05:** Tests\n  - **Agente:** `code-tester`",
+    "- [ ] **TASK-06:** Sin agente",
+  ].join("\n\n");
+  const lines = formatStatus(body).split("\n");
+  assert.equal(lines.length, 5);
+  assert.equal(lines[3], "Siguiente: TASK-01 (code-tester, ronda 0): Suite inicial");
+  assert.equal(lines[4], "Por agente: code-tester TASK-01 (ronda 0), code-developer TASK-03 (ronda 2), concept-developer TASK-04");
+});
+
+test("status sin tasks pendientes dice ninguna en Por agente", () => {
+  const body = `${TOP}\n\n## Tasks\n\n- [x] **TASK-01:** Hecha\n  - **Agente:** \`code-tester\``;
+  assert.match(formatStatus(body), /Tasks: 1\/1 marcadas\nSiguiente: ninguna\nPor agente: ninguna$/);
 });
 
 test("close-round publica el comentario y marca las tasks en una sola orden o aborta si algo es inválido", async () => {
