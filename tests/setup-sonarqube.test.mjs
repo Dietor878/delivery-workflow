@@ -240,8 +240,8 @@ test("las plantillas traen los marcadores conocidos, la action a su SHA completo
   for (const m of workflow.matchAll(/\{\{([A-Z_]+)\}\}/g)) assert.ok(knownWorkflow.has(m[1]), m[0]);
   // Cada marcador de la rama base va entre comillas.
   for (const m of workflow.matchAll(/(.)\{\{BASE_BRANCH\}\}(.)/g)) assert.deepEqual([m[1], m[2]], ['"', '"']);
-  assert.ok(existsSync(new URL("references/analisis-local.md", SKILL)), "falta references/analisis-local.md");
-  const page = read("references/analisis-local.md");
+  assert.ok(existsSync(new URL("references/local-analysis.md", SKILL)), "falta references/local-analysis.md");
+  const page = read("references/local-analysis.md");
   for (const cmd of ["docker run", "npx --yes @sonar/scan", "sonar-scanner"]) assert.ok(page.includes(cmd), cmd);
 });
 

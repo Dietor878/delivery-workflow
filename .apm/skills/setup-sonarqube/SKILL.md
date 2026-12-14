@@ -51,7 +51,7 @@ La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramien
 
 Para quitar el análisis, lanza `reset`: quita los ficheros intactos, conserva los editados y lista `SONAR_TOKEN` como secreto pendiente; ofrécele borrarlo a mano en «Settings → Secrets and variables → Actions».
 
-El comando repetible de la instantánea viaja en la cabecera del propio `sonar-project.properties` y está explicado por vía en `references/analisis-local.md`, sin rutas del paquete ni del agente.
+El comando repetible de la instantánea viaja en la cabecera del propio `sonar-project.properties` y está explicado por vía en `references/local-analysis.md`, sin rutas del paquete ni del agente.
 
 #### Reglas de Invocación Críticas
 
