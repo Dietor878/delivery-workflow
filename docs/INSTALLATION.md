@@ -43,6 +43,8 @@ apm install venturars/delivery-workflow --target opencode
 
 Sin etiqueta, APM instala la rama `staging`, que puede llevar cambios sin publicar. Para una versión publicada, añade `#` y la etiqueta de la [última release](https://github.com/venturars/delivery-workflow/releases/latest) al nombre del paquete.
 
+**Con Claude Code**, `apm install` registra además el [hook de reglas](RULES-GUARD.md) en `.claude/settings.json`: rechaza el force push, el merge por el modelo y la lectura del `.env`.
+
 **Con opencode**, ejecuta `/configure-models` antes de usar el flujo: quita el campo `skills:` de los agentes, que un proveedor `openai-compatible` puede rechazar. Para no repetirlo tras cada `apm install` o `apm update`, usa `/setup-auto-configure-models` y después `apm lifecycle trust` ([Modelos de los agentes](MODELS.md)).
 
 ## El fichero `.env`

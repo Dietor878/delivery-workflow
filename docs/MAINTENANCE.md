@@ -34,6 +34,10 @@ opencode no lista las skills al escribir `/`; Claude Code y Cursor sí. Por eso 
 
 Declara el paquete con la ruta relativa, no como `venturars/delivery-workflow/opencode-commands#vX.Y.Z`. El paquete no puede listarse a sí mismo con otra etiqueta ([Publicar una versión](#publicar-una-versión)): `apm update` pediría dos commits del mismo repositorio. La ruta relativa sale siempre del mismo commit que el paquete principal, y `self-release.py` y la comprobación de la pull request, que solo buscan `venturars/delivery-workflow` o `venturars/delivery-workflow#…`, no la tocan. `tests/skill-commands.test.mjs` lo comprueba. La `version` de `opencode-commands/apm.yml` no se usa: no la cambies.
 
+## Hook de reglas
+
+`rules-guard-claude/` es otro paquete APM aparte, con `targets: [claude]`, y el `apm.yml` de la raíz lo declara como `./rules-guard-claude`. Lleva el hook en `.apm/hooks/rules-guard.json` y una sola copia del script en `.apm/hooks/scripts/`, con una regla por fichero en `rules/`. Para añadir una regla, crea su fichero, añádelo a `RULE_FILES` en `rules-guard.mjs` y súmale sus casos a `tests/rules-guard.test.mjs`. Las reglas y su alcance están en [RULES-GUARD.md](RULES-GUARD.md).
+
 Los prompts salen de las skills y no se editan a mano. Al añadir, renombrar o quitar una skill, o al cambiar su `description`, regenéralos desde la raíz del repositorio y sube el resultado:
 
 ```bash

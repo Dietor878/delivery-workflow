@@ -81,6 +81,7 @@ Ruta: `.apm/`. Skills, agentes y sus scripts, que `apm install` copia a la herra
 - Cómo se reconoce un módulo: una skill (carpeta con `SKILL.md`) o un agente (`.agent.md`).
 - API pública: el nombre de la skill o del agente y la CLI de su script.
 - Los módulos del monitoreo local son `setup-langfuse` (`detect` / `apply` / `reset` con `--drop-data`; `eval.mjs` con `upsert-dataset` / `add-item` / `run`) y `report-feedback` (`draft` / `ensure-label`). `apply` instala además un plugin TypeScript en `.opencode/plugins/delivery-workflow-langfuse/`; no es una skill. Sus reglas viven en los scripts, sin capa de dominio extraída.
+- El hook de reglas es el subpaquete `rules-guard-claude/` (script de Node sin dependencias, una regla por fichero en `rules/`), solo para Claude Code. Su API pública es la entrada y la salida de un hook `PreToolUse`; las reglas están en [RULES-GUARD.md](RULES-GUARD.md).
 - Las skills `setup-sandbox` y `expand-sandbox` viven en `.apm/skills/`, con script en Servicios (`detect` / `apply`; expand admite alias `diagnose` / `allow`). Escriben el sandbox preestablecido en la copia (`.claude/settings.local.json`, `.cursor/sandbox.json`, `.codex/config.toml` y `opencode.json`, este último con reglas de permiso). Ligera.
 
 ### Framework
