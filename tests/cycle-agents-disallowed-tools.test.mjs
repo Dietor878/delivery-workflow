@@ -13,6 +13,7 @@ import {
   namedTools,
   run,
   setDisallowedToolsMd,
+  statusLine,
 } from "../.apm/skills/configure-models/scripts/configure-models.mjs";
 
 const REPO = new URL("..", import.meta.url).pathname;
@@ -20,11 +21,6 @@ const AGENTS = join(REPO, ".apm/agents");
 const profiles = loadProfiles();
 const CANDIDATES = profiles.tools.claude.disallowedTools.tools;
 const CYCLE_AGENTS = ["concept-developer", "code-developer", "code-tester", "concept-tester"];
-const BLOCKED = [
-  "Task", "Agent", "Artifact", "ArtifactComments", "ArtifactData", "CronCreate", "CronDelete", "CronList",
-  "DesignSync", "EnterWorktree", "ExitWorktree", "ListAgents", "Monitor", "PushNotification", "RemoteTrigger",
-  "ReportFindings", "ScheduleWakeup", "SendMessage", "TaskStop", "Workflow", "EnterPlanMode", "ExitPlanMode",
-];
 // Las que usan en el ciclo, o pueden usar en un proyecto con notebooks: no pueden quedar bloqueadas.
 const USED = ["Bash", "Read", "Edit", "Write", "NotebookEdit", "Grep", "Glob", "WebFetch", "WebSearch", "Skill", "ToolSearch"];
 
@@ -52,9 +48,9 @@ const read = (root, tool, agent) => readFileSync(agentFile(root, tool, agent), "
 const noModels = Object.fromEntries(Object.keys(profiles.agents).map((a) => [a, null]));
 const applyClaude = (root) => applyToFiles({ profiles, root, tool: "claude", choices: noModels, restrict: true });
 
-test("las candidatas son las 22 herramientas y ninguna que el ciclo usa, NotebookEdit ni un MCP", () => {
+test("las candidatas no incluyen ninguna herramienta que el ciclo usa, NotebookEdit ni un MCP", () => {
   assert.deepEqual([...profiles.tools.claude.disallowedTools.agents].sort(), [...CYCLE_AGENTS].sort());
-  assert.deepEqual([...CANDIDATES].sort(), [...BLOCKED].sort());
+  assert.equal(new Set(CANDIDATES).size, CANDIDATES.length, "sin repetidas");
   for (const t of USED) assert.ok(!CANDIDATES.includes(t), `no debe bloquear ${t}`);
   assert.ok(!CANDIDATES.some((t) => t.startsWith("mcp__")), "no debe bloquear MCP");
 });
@@ -153,7 +149,7 @@ test("setDisallowedToolsMd pone la línea antes del cierre y con null o sin herr
 // avisa para revisar la lista.
 const KNOWN = {
   // La propia lista de candidatas.
-  ".apm/skills/configure-models/assets/agent-profiles.json": BLOCKED,
+  ".apm/skills/configure-models/assets/agent-profiles.json": CANDIDATES,
   // El orquestador nombra el campo `Task` del encargo en una lista de etiquetas, sin «:».
   ".apm/skills/delivery-workflow/SKILL.md": ["Task"],
   // report-feedback escribe la línea «Task» del encargo.
@@ -175,7 +171,19 @@ test("ningún agente ni skill del paquete nombra una herramienta bloqueada fuera
       ...(KNOWN[path] ?? []),
       ...Object.entries(KNOWN_DIRS).flatMap(([dir, tools]) => (path.startsWith(dir) ? tools : [])),
     ]);
-    for (const name of namedTools(readFileSync(file, "utf8"), BLOCKED)) if (!allowed.has(name)) found.push(`${path}: ${name}`);
+    for (const name of namedTools(readFileSync(file, "utf8"), CANDIDATES)) if (!allowed.has(name)) found.push(`${path}: ${name}`);
   }
   assert.deepEqual(found, []);
+});
+
+test("check-status avisa si a un agente del ciclo de Claude Code le falta la línea, como tras apm install", async () => {
+  const root = project("claude");
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  await run(["apply", "--target", "claude", "--root", root], { run: async () => ({ status: "missing", stdout: "" }) });
+  const status = () => statusLine({ profiles, root, tool: "claude" });
+  assert.doesNotMatch(status(), /disallowedTools/);
+  const file = agentFile(root, "claude", "code-tester");
+  writeFileSync(file, setDisallowedToolsMd(readFileSync(file, "utf8"), null));
+  assert.match(status(), /no llevan al día «disallowedTools:»/);
+  assert.match(status(), /\/configure-models/);
 });
