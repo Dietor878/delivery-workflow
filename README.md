@@ -51,6 +51,7 @@ Tras instalar, mejora el resultado:
 | `/configure-models`, `/setup-auto-configure-models` | [docs/MODELS.md](docs/MODELS.md) |
 | Documentación de dependencias (Context7 con `apm install`; RAG opcional) | [docs/DEPENDENCY-DOCS.md](docs/DEPENDENCY-DOCS.md), [docs/CONTEXT7.md](docs/CONTEXT7.md) |
 | `/setup-docs-rag` | [docs/RAG-LOCAL.md](docs/RAG-LOCAL.md) |
+| Hooks de git (mensaje del commit y `.env`) | [docs/GIT-HOOKS.md](docs/GIT-HOOKS.md) |
 | Docker en el proyecto | [docs/DOCKER.md](docs/DOCKER.md) |
 | `/setup-sandbox`, `/expand-sandbox` | [docs/SANDBOX.md](docs/SANDBOX.md) |
 | `/docs-review` | Raíz del repo consumidor |

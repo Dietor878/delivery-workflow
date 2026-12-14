@@ -1,0 +1,45 @@
+# Hooks de git
+
+El paquete instala dos hooks de git que comprueban cada commit antes de crearlo. Valen para el commit del agente, el de la persona a mano y el de cualquier herramienta.
+
+| Hook | Qué comprueba | Si falla |
+| --- | --- | --- |
+| `commit-msg` | El mensaje, con el mismo `check-commit.sh` de `commit-changes`. Los commits de merge, `fixup!` y `squash!` no se comprueban. | El commit no se crea. El mensaje dice la forma correcta y los tipos válidos. |
+| `pre-commit` | Que ningún fichero preparado se llame `.env`, en cualquier carpeta. `.env.example`, `.env.sample` y parecidos pasan. | El commit no se crea. El mensaje nombra la ruta, nunca el contenido. |
+
+## Instalarlos
+
+`/delivery-workflow` los instala solo cuando `/check-status` dice `Hooks de git: faltan`. A mano, desde la raíz del proyecto:
+
+```bash
+bash .claude/skills/commit-changes/scripts/install-git-hooks.sh
+```
+
+En opencode, Cursor y Codex la skill está en `.agents/skills/commit-changes/`. Lanzarlo otra vez no cambia nada.
+
+Los hooks se escriben en la carpeta de hooks común del repositorio, así que valen también en los worktrees. Llaman al `check-commit.sh` de la skill instalada, no a una copia: `apm update` los actualiza sin reinstalarlos. Lo buscan en `.claude/skills/` y en `.agents/skills/`, primero en la raíz del worktree y después en la copia principal. Si no lo encuentran, el commit pasa y el hook avisa por stderr: quitar el paquete no bloquea los commits.
+
+## Si ya hay hooks
+
+El script no pisa nada:
+
+- Con `core.hooksPath` (Husky y parecidos), no escribe y lo dice.
+- Con un `commit-msg` o un `pre-commit` que no son del paquete, no los toca.
+
+En los dos casos escribe la línea que hay que añadir al hook existente. Esa línea ejecuta el hook del paquete con `install-git-hooks.sh --run`. Con la línea ya añadida, `/check-status` dice `instalados`.
+
+## El estado
+
+`/check-status` escribe `Hooks de git:` con uno de estos valores:
+
+| Valor | Significa |
+| --- | --- |
+| `instalados` | Los dos hooks son del paquete o ya llaman al del paquete. |
+| `faltan` | Falta `commit-msg` o `pre-commit`. |
+| `otro gestor` | `core.hooksPath` o un hook propio, sin la línea de encadenado. No bloquea. |
+
+## Límites
+
+- Con `git commit --no-verify`, git salta los dos hooks.
+- La comprobación del `.env` mira el nombre del fichero, no su contenido: no busca secretos en otros ficheros.
+- El paquete no los instala en su propio repositorio.
