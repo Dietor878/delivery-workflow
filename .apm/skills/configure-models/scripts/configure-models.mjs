@@ -555,10 +555,43 @@ export function setDisallowedToolsMd(text, tools) {
   return [lines[0], ...body, ...lines.slice(end)].join(eol);
 }
 
-// Herramientas integradas que la herramienta bloquea en ese agente, o null si no bloquea ninguna.
+// Herramientas candidatas a bloquear en ese agente, o null si la herramienta no restringe ninguna.
 export function disallowedToolsFor(profiles, tool, agent) {
   const config = profiles.tools[tool].disallowedTools;
   return config?.agents.includes(agent) ? config.tools : null;
+}
+
+// Candidatas que el texto nombra como herramienta: la palabra entera, con sus mayúsculas, y sin «:» detrás,
+// para que una etiqueta como `Task: TASK-01` no cuente.
+export function namedTools(text, candidates) {
+  return candidates.filter((name) => new RegExp(`(?<![\\w.$/-])${name}(?![\\w:-])`).test(text));
+}
+
+// Skills que el frontmatter precarga en la lista `skills:`.
+export function preloadedSkills(text) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const end = frontmatterBounds(lines);
+  const start = lines.findIndex((l, i) => i < end && /^skills:\s*$/.test(l));
+  if (start === -1) return [];
+  const skills = [];
+  for (let i = start + 1; i < end && /^\s*-\s+/.test(lines[i]); i++) skills.push(lines[i].replace(/^\s*-\s+/, "").trim());
+  return skills;
+}
+
+// Las candidatas que el agente no usa: se quitan las que nombra su cuerpo o el SKILL.md de una skill que precarga.
+// Así, si un agente empieza a usar una herramienta de la lista, el siguiente `apply` deja de bloquearla.
+export function toolsToBlock({ profiles, root, tool, text, candidates }) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const body = lines.slice(frontmatterBounds(lines) + 1).join("\n");
+  const skillsDir = profiles.tools[tool].skillsDir;
+  const skills = skillsDir
+    ? preloadedSkills(text)
+        .map((skill) => join(root, skillsDir, skill, "SKILL.md"))
+        .filter((file) => existsSync(file))
+        .map((file) => readFileSync(file, "utf8"))
+    : [];
+  const used = new Set(namedTools([body, ...skills].join("\n"), candidates));
+  return candidates.filter((name) => !used.has(name));
 }
 
 // Agentes del paquete que aún llevan `skills:` en una herramienta que hay que limpiar.
@@ -800,7 +833,7 @@ export function applyToFiles({ profiles, root, tool, choices, efforts = {}, stri
     const withModel = setModel(before, model, profiles.tools[tool].extension, accepts ? effort : undefined);
     const stripped = strip && profiles.tools[tool].stripSkills ? stripSkills(withModel) : withModel;
     const blocked = disallowedToolsFor(profiles, tool, agent);
-    const after = blocked ? setDisallowedToolsMd(stripped, restrict ? blocked : null) : stripped;
+    const after = blocked ? setDisallowedToolsMd(stripped, restrict ? toolsToBlock({ profiles, root, tool, text: stripped, candidates: blocked }) : null) : stripped;
     if (after === before) return { agent, model, effort, file, result: "igual" };
     writeFileSync(file, after);
     return { agent, model, effort, file, result: "cambiado" };
