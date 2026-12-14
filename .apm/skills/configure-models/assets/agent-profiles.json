@@ -75,6 +75,13 @@
       "why": "Contrasta las dos revisiones con el código y decide el resultado."
     }
   },
+  "skills": {
+    "delivery-workflow": {
+      "tier": "standard",
+      "effort": "low",
+      "why": "Orquesta el ciclo: lanza scripts, rellena plantillas y decide el paso siguiente, y cada paso relee el chat. No escribe código ni la spec completa: un modelo rápido acorta cada paso."
+    }
+  },
   "tools": {
     "opencode": {
       "name": "opencode",
@@ -180,7 +187,8 @@
       },
       "effort": {
         "key": "effort"
-      }
+      },
+      "skillsDir": ".claude/skills"
     },
     "codex": {
       "name": "Codex",

@@ -1,14 +1,14 @@
 ---
 name: setup-context7
-description: "Configura Context7 (documentación actual de librerías), el canal de documentación por defecto, en opencode, Claude Code, Cursor y Codex: mira las dependencias del proyecto, sugiere para cuáles usarlo y deja el MCP y la regla del proyecto listos. Úsala tras apm install, cuando la persona quiera que los agentes lean la documentación real de sus librerías, o para volver a Context7 desde el RAG local."
+description: "Configura Context7, el canal de documentación por defecto, en las cuatro herramientas: sugiere librerías y deja el MCP y la regla listos. Úsala tras `apm install`, para documentación al día o para volver desde el RAG local."
 ---
 
 ### Herramienta: SETUP_CONTEXT7
 
-- **Descripción**: Úsala para configurar Context7 con la persona: leer las dependencias del proyecto, sugerir para cuáles consultarlo, escribir el MCP en cada herramienta y dejar una regla en el proyecto. Sin esta configuración los agentes funcionan igual, pero sin la documentación al día de las librerías. Funciona con opencode, Cursor, Claude Code y Codex.
+- **Descripción**: Úsala para configurar Context7 con la persona: leer las dependencias del proyecto, sugerir para cuáles consultarlo, escribir el MCP en cada herramienta y dejar una regla en el proyecto. Sin esta configuración los agentes funcionan igual, pero sin la documentación al día de las librerías. Funciona en la herramienta donde instalaste el paquete con APM.
 - **Comando de Terminal**: `node "<carpeta de esta skill>/scripts/setup-context7.mjs" ORDEN [OPCIONES]`, desde la raíz del repositorio.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/setup-context7`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### Canales de documentación
 
@@ -26,9 +26,10 @@ La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor
      - Los manifiestos leídos, en la raíz y en cualquier subcarpeta (con `git ls-files`, sin lo que `.gitignore` ignora; sin git, hasta 3 niveles). Un manifiesto ilegible trae `error` y no para el resto.
      - `key`: si la clave está en el `.env` o en la terminal, y si git ignora el `.env`.
      - Por herramienta, si Context7 ya está configurado y el `channel` actual: `context7`, `docs-rag`, `none` o `both` (solo si alguien editó la config a mano; `apply` lo deja en `context7`). `docs-rag` cuenta si está en la config del proyecto.
+     - Por herramienta, `docsRefresh`: un resultado por canal activo con el comando manual y las dependencias directas sugeridas que todavía no cubre. Un inventario RAG ausente o inválido devuelve `status: unavailable` y ninguna dependencia concreta.
    - `apply`: escribe el MCP de Context7 en la config de usuario de cada herramienta, quita `docs-rag` de la config del proyecto (y el de usuario de versiones anteriores) y, con `--libs`, la regla del proyecto. Repetirlo no cambia nada.
    - `reset`: quita el MCP de Context7 y la regla.
-2. **`--libs a,b,c`** _(Opcional)_: las librerías confirmadas por la persona. Con ellas se escribe el bloque «Context7» en `AGENTS.md` (opencode, Cursor y Codex) o `CLAUDE.md` (Claude Code).
+2. **`--libs a,b,c`** _(Opcional)_: las librerías confirmadas por la persona. Con ellas se escribe el bloque «Context7» en `AGENTS.md` o `CLAUDE.md` (ver `delivery-workflow/references/tool-paths.md`).
 3. **`--with-key`** _(Opcional)_: añade a la config la cabecera `Authorization: Bearer` con la variable `CONTEXT7_API_KEY`, que sale del `.env` de la persona. Sin esta opción no se escribe ninguna cabecera.
 4. **`--target opencode|cursor|claude|codex`** _(Opcional)_: una sola herramienta. Por defecto, todas las que tengan carpeta de agentes.
 
@@ -46,7 +47,7 @@ La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor
   5. Lanza `apply --libs LISTA` (con `--with-key` si procede). Muestra una tabla final con herramienta, archivo de configuración, archivo de regla y `result`, y las `notes`.
   6. Recuerda recargar el editor, o la sesión de opencode, Claude Code o Codex, para que cargue el MCP.
 - **La clave nunca se escribe en los archivos de config**: El script guarda solo el nombre de la variable. Lee el `.env` únicamente para saber si `CONTEXT7_API_KEY` tiene valor y nunca lo devuelve.
-- **El `.env` hay que cargarlo**: opencode, Cursor, Claude Code y Codex no lo leen solos. Las `notes` de `apply` explican cómo cargarlo y avisan si el `.env` no está en `.gitignore`. Con `--with-key` y sin la clave en el `.env` ni en la terminal, la herramienta no podrá autenticarse.
+- **El `.env` hay que cargarlo**: las herramientas no leen el `.env` solas. Las `notes` de `apply` explican cómo cargarlo y avisan si el `.env` no está en `.gitignore`. Con `--with-key` y sin la clave en el `.env` ni en la terminal, la herramienta no podrá autenticarse.
 - **Es un servicio de terceros**: El nombre de la librería y el texto de la pregunta salen hacia Upstash. Dilo una vez y mantén secretos y código privado fuera de la consulta.
 - **Después de `apm install` o `apm update`**: Los archivos de config MCP de usuario no se tocan. No hace falta repetir `/setup-context7`, salvo que se quieran cambiar las librerías.
 - **Procesamiento de respuestas**: El script escribe JSON. `result` vale `cambiado`, `igual` o `ausente`. Si el código de salida no es 0, lee el error y comunícalo; un archivo de configuración con JSON inválido no se modifica. Usa solo las librerías y los resultados que devuelve el script.

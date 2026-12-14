@@ -1,14 +1,14 @@
 ---
 name: setup-constitution
-description: "Genera la constitución del proyecto (docs/CONSTITUTION.md), AGENTS.md y, con Claude Code, CLAUDE.md. Lee el README, los manifiestos y los documentos que existen, entrevista en tandas con respuesta recomendada y escribe solo lo que falta. Su sección Datos personales activa data-protection-guideline. Úsala tras apm install, antes de /setup-compliance."
+description: "Genera `docs/CONSTITUTION.md`, `AGENTS.md` y, con Claude Code, `CLAUDE.md` a partir del proyecto y una entrevista. Úsala tras `apm install`, antes de `/setup-compliance`; activa la guía de datos personales."
 ---
 
 ### Herramienta: SETUP_CONSTITUTION
 
-- **Descripción**: Úsala para dejar escritos los documentos que los agentes leen primero: `docs/CONSTITUTION.md` (objetivo, alcance, principios y, si el proyecto trata datos personales, `## Datos personales`), `AGENTS.md` y, con Claude Code instalado, `CLAUDE.md` con la línea `@AGENTS.md`. Funciona con opencode, Cursor, Claude Code y Codex.
+- **Descripción**: Úsala para dejar escritos los documentos que los agentes leen primero: `docs/CONSTITUTION.md` (objetivo, alcance, principios y, si el proyecto trata datos personales, `## Datos personales`), `AGENTS.md` y, con Claude Code instalado, `CLAUDE.md` con la línea `@AGENTS.md`. Funciona en la herramienta donde instalaste el paquete con APM.
 - **Comando de Terminal**: `node "<carpeta de esta skill>/scripts/setup-constitution.mjs" ORDEN [OPCIONES]`, desde la raíz del repositorio.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/setup-constitution`; en Claude Code, `${CLAUDE_SKILL_DIR}`. La lanzas con `/setup-constitution` (en Codex, `$setup-constitution`). Requiere Node 24 o superior. `apm install` no la ejecuta: la lanza la persona.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`. La lanzas con `/setup-constitution` (en Codex, `$setup-constitution`). Requiere Node 24 o superior. `apm install` no la ejecuta: la lanza la persona.
 
 #### Especificación de Argumentos
 
@@ -31,7 +31,7 @@ Están en `<carpeta de esta skill>/assets/`:
 
 - `CONSTITUTION.template.md`: `## Objetivo`, `## Alcance` y `## Principios`, cada una con su comentario guía.
 - `AGENTS.template.md`: una frase de identificación, el enlace a `docs/CONSTITUTION.md`, y `## Documentos`, `## Comandos`, `## Cómo se trabaja` y `## Idioma`.
-- `## Datos personales` no está en la plantilla de la constitución: sale de `assets/datos-personales.md` de `data-protection-guideline`, que esta skill no copia. La lees de su carpeta instalada: en opencode, Cursor y Codex, `.agents/skills/data-protection-guideline`; en Claude Code, `.claude/skills/data-protection-guideline`.
+- `## Datos personales` no está en la plantilla de la constitución: sale de `assets/datos-personales.md` de `data-protection-guideline`, que esta skill no copia. La lees en la carpeta instalada de esa skill (rutas en `delivery-workflow/references/tool-paths.md`).
 
 #### Reglas de Invocación Críticas
 

@@ -71,15 +71,19 @@
         },
         {
           "event": "SubagentStop",
-          "role": "cerrar span de subagente; tokens solo si ya se capturaron en PostToolUse"
+          "role": "cerrar span de subagente; tokens desde PostToolUse foreground o delta de agent_transcript_path"
         },
         {
           "event": "Stop",
-          "role": "cerrar traza de turno/orquestador sin bloquear"
+          "role": "cerrar traza de turno/orquestador; tokens desde transcript_path si el hook no trae usage"
         }
       ],
       "stdoutPolicy": "sin JSON de decisión; exit 0",
-      "limits": ["tokens ausentes en background Agent", "SubagentStop sin usage"]
+      "limits": [
+        "SubagentStop sin usage en el payload del hook",
+        "sin transcript_path legible no se inventan tokens",
+        "lectura incremental por offset; una transcripción puede ser muy grande"
+      ]
     },
     "cursor": {
       "kind": "command_hooks",

@@ -1,6 +1,6 @@
 ---
 name: pr-second-reviewer
-description: "Segundo revisor de una pull request: lee el cambio, la issue y el código y reporta los problemas con su evidencia. Solo lee; escribe su reporte fuera del repositorio. Lo lanza la skill review-pr, siempre nuevo."
+description: "Segundo revisor de una PR: lee cambio, issue y código y reporta problemas con evidencia; solo lee y escribe fuera del repositorio. Lo lanza `review-pr`, siempre nuevo."
 mode: all
 skills:
   - issue-spec

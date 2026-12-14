@@ -1,5 +1,5 @@
 ---
-description: "Abre la pull request de la rama de trabajo contra la rama base, en draft salvo en simple mode, asignada a la cuenta del token y con la etiqueta del tipo, en una sola llamada. La lanza el orquestador delivery-workflow."
+description: "Abre la PR de la rama contra la base, en draft salvo simple mode, con etiqueta y autores. La usa el orquestador al dejar la tarea escrita."
 ---
 
 Carga la skill `manage-pr` y ejecútala con estos argumentos: $ARGUMENTS

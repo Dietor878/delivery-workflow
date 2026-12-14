@@ -108,3 +108,52 @@ test("los adaptadores dan la clave del subagente que usa la correlación", () =>
   assert.equal(mapClaudePayload({ hook_event_name: "SubagentStop", session_id: "s", agent_id: "a1", agent_type: "code-tester" }).parentSpanKey, "a1");
   assert.equal(mapCursorPayload({ hook_event_name: "subagentStart", conversation_id: "c", subagent_id: "sub", parent_conversation_id: "c" }).parentSpanKey, "sub");
 });
+
+test("handleClaude envía usage_details desde la transcripción cuando el hook no trae tokens", async () => {
+  const dir = project();
+  writeFileSync(join(dir, ".env"), "LANGFUSE_HOST=http://127.0.0.1:9\nLANGFUSE_PUBLIC_KEY=pk-lf-x\nLANGFUSE_SECRET_KEY=sk-lf-y\n");
+  const assistantLine = JSON.stringify({
+    message: {
+      role: "assistant",
+      usage: { input_tokens: 12, output_tokens: 3, cache_read_input_tokens: 1, cache_creation_input_tokens: 2 },
+    },
+  });
+  const orchestratorTranscript = join(dir, "orchestrator.jsonl");
+  const subagentTranscript = join(dir, "subagent.jsonl");
+  writeFileSync(orchestratorTranscript, `${assistantLine}\n`);
+  writeFileSync(subagentTranscript, `${assistantLine}\n`);
+
+  const bodies = [];
+  const fetchImpl = async (_url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => "" };
+  };
+
+  const stop = await handleClaude(
+    { hook_event_name: "Stop", session_id: "s", transcript_path: orchestratorTranscript },
+    { cwd: dir, fetchImpl, env: {} },
+  );
+  assert.equal(stop.sent, true);
+  assert.equal(bodies.length, 1);
+  const stopUsage = JSON.parse(String(attrOf(spanOf(bodies[0]), "langfuse.observation.usage_details")));
+  assert.equal(stopUsage.input, 12);
+  assert.equal(stopUsage.output, 3);
+  assert.equal(stopUsage.cache_read, 1);
+  assert.equal(stopUsage.cache_write, 2);
+
+  const subStop = await handleClaude(
+    {
+      hook_event_name: "SubagentStop",
+      session_id: "s",
+      agent_id: "a1",
+      agent_type: "code-tester",
+      agent_transcript_path: subagentTranscript,
+    },
+    { cwd: dir, fetchImpl, env: {} },
+  );
+  assert.equal(subStop.sent, true);
+  assert.equal(bodies.length, 2);
+  const subUsage = JSON.parse(String(attrOf(spanOf(bodies[1]), "langfuse.observation.usage_details")));
+  assert.equal(subUsage.input, 12);
+  assert.equal(subUsage.output, 3);
+});

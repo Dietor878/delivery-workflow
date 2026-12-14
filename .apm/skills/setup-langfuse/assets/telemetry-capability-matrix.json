@@ -64,16 +64,17 @@
           "SubagentStart/Stop filtran por agent_type (p. ej. nombres de agentes custom/plugin).",
           "Los hooks de settings también corren dentro del subagente; agent_id/agent_type identifican el contexto.",
           "PostToolUse del tool Agent aporta usage/totalTokens/modelsUsed en tool_response solo si el subagente terminó en primer plano.",
-          "Subagentes en background (async_launched): tool_response sin usage; no inventar totales."
+          "Subagentes en background (async_launched): tool_response sin usage; el adaptador lee usage nuevo en la transcripción JSONL del hook."
         ]
       },
       "tokens": {
         "inHookPayload": "partial",
         "sources": [
           "PostToolUse matcher Agent → tool_response.usage / totalTokens (foreground completed)",
+          "transcript_path / agent_transcript_path → suma incremental de message.usage en líneas assistant (claude-transcript-usage.mjs)",
           "OTEL nativo (métricas/logs/traces beta) si CLAUDE_CODE_ENABLE_TELEMETRY=1 — fuera del path primario"
         ],
-        "absentOn": ["SubagentStop (sin contadores de tokens en el schema de hooks)", "Agent async_launched"]
+        "absentOn": ["SubagentStop (sin contadores de tokens en el schema de hooks)"]
       },
       "model": {
         "inHookPayload": "partial",
@@ -328,8 +329,8 @@
     },
     {
       "id": "tokens-claude-subagent-stop",
-      "summary": "Claude: SubagentStop no trae usage; usage en PostToolUse Agent solo en foreground completed.",
-      "detail": "Background subagents → tokens ausentes en ese span; no inventar."
+      "summary": "Claude: SubagentStop no trae usage en el hook; tokens desde PostToolUse foreground o transcripción JSONL.",
+      "detail": "Si no hay transcript_path legible o usage en el hook, los campos de tokens quedan nulos; no inventar."
     },
     {
       "id": "tokens-codex-aggregation",

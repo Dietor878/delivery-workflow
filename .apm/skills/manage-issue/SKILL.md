@@ -1,6 +1,6 @@
 ---
 name: manage-issue
-description: "Crea la issue en el forge del proyecto con la plantilla de su tipo, la etiqueta del tipo y asignada a la cuenta del token. Úsala para dejar la tarea escrita."
+description: "Crea la issue en el forge con la plantilla y la etiqueta de su tipo. Úsala para dejar la tarea escrita."
 ---
 
 ### Herramienta: MANAGE_ISSUE
@@ -9,7 +9,7 @@ description: "Crea la issue en el forge del proyecto con la plantilla de su tipo
 - **GitHub**: `bash "<carpeta de esta skill>/scripts/gh.sh" ARGUMENTOS`, desde la raíz del repositorio git. Lanza `gh` con el `FORGE_TOKEN` del `.env` del proyecto. Usa siempre este script: así la issue queda a nombre de la cuenta del token.
 - **Issue**: `bash "<carpeta de esta skill>/scripts/manage-issue.sh" "[TITULO]" "[FICHERO]" "[TIPO]"`, desde la raíz del repositorio git. Escribe antes el cuerpo en un fichero temporal. El script comprueba el título con `check-title.sh`, deja lista la etiqueta con `ensure-label.sh` y crea la issue asignada a `@me`, en ese orden. Si el título no pasa, no crea nada.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/manage-issue`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### Especificación de Argumentos
 

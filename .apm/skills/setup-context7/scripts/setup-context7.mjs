@@ -518,6 +518,19 @@ export function hasRule(text) {
   return text !== null && findBlock(text) !== null;
 }
 
+// Librerías de la regla gestionada. El resto de AGENTS.md o CLAUDE.md no cuenta como estado de Context7.
+export function ruleLibraries(text) {
+  if (text === null) return [];
+  const found = findBlock(text);
+  if (!found) return [];
+  const libraries = [];
+  for (const line of text.slice(found.start, found.end).split(/\r?\n/)) {
+    const match = /^-\s+([^\s]+)\s*$/.exec(line);
+    if (match && LIB_SHAPE.test(match[1]) && !libraries.includes(match[1])) libraries.push(match[1]);
+  }
+  return libraries;
+}
+
 // --- Estado actual ---
 
 // Ruta que se enseña a la persona: la config de usuario, relativa a su carpeta personal.
@@ -573,6 +586,60 @@ export function channelOf(home, tool, root = null) {
 export function legacyProjectConfig(root, tool) {
   const t = TOOLS[tool];
   return serverStateIn(readIfExists(join(root, t.projectConfigFile)), t.format, SERVER_NAME).configured;
+}
+
+// Paquetes que ya pasaron por el RAG, también los que quedaron sin documentación.
+// Un inventario ausente o roto no permite afirmar qué dependencia es nueva.
+export function docsRagCoverage(root) {
+  const text = readIfExists(join(root, ".docs-rag", "inventory.json"));
+  if (text === null) return { status: "unavailable", reason: "missing", packages: [] };
+  try {
+    const inventory = JSON.parse(text);
+    if (inventory === null || typeof inventory !== "object" || Array.isArray(inventory) || inventory.packages === null || typeof inventory.packages !== "object" || Array.isArray(inventory.packages)) {
+      return { status: "unavailable", reason: "invalid", packages: [] };
+    }
+    const packages = new Set();
+    for (const [key, value] of Object.entries(inventory.packages)) {
+      if (value && typeof value === "object" && typeof value.ecosystem === "string" && typeof value.package === "string") {
+        packages.add(`${value.ecosystem}:${value.package}`);
+      } else if (/^[^:]+:.+$/.test(key)) {
+        packages.add(key);
+      }
+    }
+    return { status: "ready", packages: [...packages].sort() };
+  } catch {
+    return { status: "unavailable", reason: "invalid", packages: [] };
+  }
+}
+
+const pendingDependencies = (dependencies, covered) =>
+  dependencies
+    .filter((dependency) => dependency.status === "sugerida" && !covered.has(`${dependency.ecosystem}:${dependency.name}`))
+    .map(({ name, ecosystem, sources }) => ({ name, ecosystem, sources }))
+    .sort((a, b) => a.ecosystem.localeCompare(b.ecosystem) || a.name.localeCompare(b.name));
+
+// Estado de actualización por canal para una herramienta. No escribe ni llama a la red.
+export function docsRefreshForTool({ root, tool, channel, dependencies, ragCoverage = docsRagCoverage(root) }) {
+  const channels = channel === "both" ? [SERVER_NAME, DOCS_RAG_SERVER] : CHANNELS.includes(channel) ? [channel] : [];
+  return channels.map((active) => {
+    if (active === SERVER_NAME) {
+      const covered = new Set(ruleLibraries(readIfExists(join(root, TOOLS[tool].ruleFile))).map((name) => `context7:${name}`));
+      const pending = dependencies
+        .filter((dependency) => dependency.status === "sugerida" && !covered.has(`context7:${dependency.name}`))
+        .map(({ name, ecosystem, sources }) => ({ name, ecosystem, sources }))
+        .sort((a, b) => a.ecosystem.localeCompare(b.ecosystem) || a.name.localeCompare(b.name));
+      return { channel: SERVER_NAME, command: "/setup-context7", status: "ready", pending };
+    }
+    if (ragCoverage.status !== "ready") {
+      return { channel: DOCS_RAG_SERVER, command: "/setup-docs-rag", status: "unavailable", reason: ragCoverage.reason, pending: [] };
+    }
+    return {
+      channel: DOCS_RAG_SERVER,
+      command: "/setup-docs-rag",
+      status: "ready",
+      pending: pendingDependencies(dependencies, new Set(ragCoverage.packages)),
+    };
+  });
 }
 
 // --- La clave: se mira si está, nunca se copia ---
@@ -653,20 +720,23 @@ function selectTools(opts, root) {
 
 export function detectReport({ root, home = homedir(), tools, profiles = loadProfiles() }) {
   const { manifests, dependencies } = readDependencies({ root, profiles });
+  const ragCoverage = docsRagCoverage(root);
   return {
     manifests,
     dependencies,
     tools: tools.map((tool) => {
       const t = TOOLS[tool];
+      const channel = channelOf(home, tool, root);
       return {
         tool,
         name: t.name,
         configFile: displayPath(tool, home),
         ...serverState(home, tool),
-        channel: channelOf(home, tool, root),
+        channel,
         legacyProjectConfig: legacyProjectConfig(root, tool) ? t.projectConfigFile : null,
         ruleFile: t.ruleFile,
         rule: hasRule(readIfExists(join(root, t.ruleFile))),
+        docsRefresh: docsRefreshForTool({ root, tool, channel, dependencies, ragCoverage }),
       };
     }),
   };

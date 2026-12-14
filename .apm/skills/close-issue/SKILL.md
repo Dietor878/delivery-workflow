@@ -1,6 +1,6 @@
 ---
 name: close-issue
-description: "Cierra o reabre una issue a petición de la persona. La usa el orquestador cuando la persona lo pide; al terminar una tarea, el merge con Closes #N en la rama por defecto ya cierra la issue sola."
+description: "Cierra o reabre una issue a petición de la persona. Úsala cuando lo pida; al fusionar con `Closes #N` en la rama por defecto, la issue se cierra sola."
 ---
 
 ### Herramienta: CLOSE_ISSUE
@@ -12,7 +12,7 @@ description: "Cierra o reabre una issue a petición de la persona. La usa el orq
 - **Cerrar**: `bash "<carpeta de esta skill>/scripts/gh.sh" issue close N --reason "[MOTIVO]"`.
 - **Reabrir**: `bash "<carpeta de esta skill>/scripts/gh.sh" issue reopen N`.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/close-issue`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### En GitLab
 

@@ -1,6 +1,6 @@
 ---
 name: repo-reader
-description: "Lee el código, la documentación y las issues que toca una idea y devuelve un resumen con rutas. Solo lee. Lo lanza la skill interview-with-repo durante la entrevista; dentro de ella lo continúa si la herramienta lo permite."
+description: "Lee código, docs e issues de una idea y devuelve un resumen con rutas; solo lee. Lo lanza `interview-with-repo` durante la entrevista y puede continuar dentro de ella."
 mode: all
 skills:
   - issue-spec

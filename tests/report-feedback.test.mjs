@@ -321,7 +321,7 @@ test("plantilla_y_etiqueta_feedback_presentes", () => {
   assert.ok(existsSync(join(SKILL, "SKILL.md")), "SKILL.md de report-feedback");
   const skill = readFileSync(join(SKILL, "SKILL.md"), "utf8");
   assert.match(skill, /^name:\s*report-feedback\s*$/m);
-  assert.match(skill, /opencode, Cursor y Codex/);
+  assert.match(skill, /delivery-workflow\/references\/tool-paths\.md/);
   assert.match(skill, /feedback/);
 
   assert.ok(existsSync(TEMPLATE), "plantilla .github/ISSUE_TEMPLATE/feedback.yml");

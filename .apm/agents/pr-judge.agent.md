@@ -1,6 +1,6 @@
 ---
 name: pr-judge
-description: "Decide el resultado de la revisión de una pull request: contrasta los dos reportes de los revisores con el código y entrega una sola lista. Solo lee; escribe su reporte fuera del repositorio. Lo lanza la skill review-pr, siempre nuevo."
+description: "Decide el resultado de la revisión de una PR contrastando los dos reportes con el código; solo lee y escribe su reporte fuera del repositorio. Lo lanza `review-pr`, siempre nuevo."
 mode: all
 skills:
   - issue-spec

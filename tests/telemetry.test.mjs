@@ -15,7 +15,14 @@ import {
   resolvePackageVersion,
   sendTelemetry,
 } from "../.apm/skills/setup-langfuse/scripts/telemetry/send.mjs";
-import { mapClaudePayload } from "../.apm/skills/setup-langfuse/scripts/telemetry/adapters/claude.mjs";
+import {
+  enrichClaudeUsageFromTranscript,
+  mapClaudePayload,
+} from "../.apm/skills/setup-langfuse/scripts/telemetry/adapters/claude.mjs";
+import {
+  readTranscriptUsageDelta,
+  usageFromTranscriptLine,
+} from "../.apm/skills/setup-langfuse/scripts/telemetry/claude-transcript-usage.mjs";
 import { mapCursorPayload, stdoutForCursor, handleCursor } from "../.apm/skills/setup-langfuse/scripts/telemetry/adapters/cursor.mjs";
 import { mapCodexPayload, stdoutForCodex } from "../.apm/skills/setup-langfuse/scripts/telemetry/adapters/codex.mjs";
 import { executablesApproveNotes } from "../.apm/skills/setup-langfuse/scripts/setup-langfuse.mjs";
@@ -225,6 +232,48 @@ test("Claude no inventa tokens en async_launched; Codex agrega PostModelRequest"
   assert.equal(post.inputTokens, 2);
   assert.equal(post.outputTokens, 8);
   assert.equal(stdoutForCodex("SubagentStop"), "{}\n");
+});
+
+test("Claude lee tokens nuevos de la transcripción cuando el hook no los trae", () => {
+  const dir = project();
+  const line = JSON.stringify({
+    message: {
+      role: "assistant",
+      usage: { input_tokens: 10, output_tokens: 4, cache_read_input_tokens: 2, cache_creation_input_tokens: 3 },
+    },
+  });
+  const path = join(dir, "session.jsonl");
+  writeFileSync(path, `${line}\n`, "utf8");
+
+  const mapped = mapClaudePayload({ hook_event_name: "Stop", session_id: "s1" });
+  const enriched = enrichClaudeUsageFromTranscript(mapped, { transcript_path: path }, dir);
+  assert.equal(enriched.inputTokens, 10);
+  assert.equal(enriched.outputTokens, 4);
+  assert.equal(enriched.cacheReadTokens, 2);
+  assert.equal(enriched.cacheWriteTokens, 3);
+
+  writeFileSync(path, `${line}\n${line}\n`, "utf8");
+  const second = enrichClaudeUsageFromTranscript(mapped, { transcript_path: path }, dir);
+  assert.equal(second.inputTokens, 10, "solo la línea nueva desde el offset");
+
+  const hookUsage = enrichClaudeUsageFromTranscript(
+    mapClaudePayload({
+      hook_event_name: "PostToolUse",
+      tool_response: { status: "completed", usage: { input_tokens: 1, output_tokens: 2 } },
+    }),
+    { transcript_path: path },
+    dir,
+  );
+  assert.equal(hookUsage.inputTokens, 1, "no sustituye usage del hook en primer plano");
+});
+
+test("Claude transcript: sin fichero legible no escribe tokens", () => {
+  const dir = project();
+  const mapped = mapClaudePayload({ hook_event_name: "SubagentStop", session_id: "s" });
+  const enriched = enrichClaudeUsageFromTranscript(mapped, { agent_transcript_path: join(dir, "missing.jsonl") }, dir);
+  assert.equal(enriched.inputTokens, null);
+  assert.equal(usageFromTranscriptLine("{not json"), null);
+  assert.equal(readTranscriptUsageDelta(null, dir).usage, null);
 });
 
 test("normalizeEvent rellena metadatos desde el encargo", () => {

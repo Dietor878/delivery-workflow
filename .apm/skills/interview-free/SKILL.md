@@ -1,6 +1,6 @@
 ---
 name: interview-free
-description: "Entrevista en tandas de preguntas, con respuesta recomendada, para afilar una idea que no depende del repositorio. La llama help-me-to-think."
+description: "Entrevista en tandas, con respuesta recomendada, para afilar una idea ajena al repositorio. La llama `help-me-to-think`."
 ---
 
 ### Herramienta: INTERVIEW_FREE

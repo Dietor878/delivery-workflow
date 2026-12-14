@@ -1,6 +1,6 @@
 ---
 name: launch-push
-description: "Sube la rama de trabajo actual a origin y fija el upstream, sin force push. La usa el orquestador delivery-workflow después del commit vacío, del commit final y de cada trozo guardado."
+description: "Sube la rama actual a `origin` y fija el upstream, sin force push. La usa el orquestador tras el commit vacío, el final y cada trozo guardado."
 ---
 
 ### Herramienta: LAUNCH_PUSH
@@ -8,7 +8,7 @@ description: "Sube la rama de trabajo actual a origin y fija el upstream, sin fo
 - **Descripción**: Úsala para subir la rama de trabajo actual a `origin` y fijar el upstream, después del commit vacío, del commit final o de un trozo guardado. El commit lo hacen las skills `manage-empty-commit` y `commit-changes`, y la pull request la skill `manage-pr`. Se usa fuera de la rama base y sin force push.
 - **Comando de Terminal**: `bash "<carpeta de esta skill>/scripts/launch-push.sh"`
 
-El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/launch-push`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### Especificación de Argumentos
 

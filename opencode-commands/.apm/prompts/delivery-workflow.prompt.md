@@ -1,5 +1,5 @@
 ---
-description: "Orquestador del flujo de entrega: reconoce el momento (pensar la tarea, dejarla escrita, crear las issues de un plan, continuar una issue, guardar un trozo, que la revisen, revisar una pull request, cambios pedidos u otra pasada) y llama a la skill o al subagente que toca. Al dejar la tarea escrita abre la issue, la rama y la pull request en draft con las skills de git y forge, y arranca el ciclo de spec, código y tests; un cambio de hasta tres ficheros va por el ciclo lite. Una sesión lleva una sola issue; el lote crea las issues de un plan y prepara cada una en su worktree. En simple mode trabaja en staging, una tarea cada vez, y abre la pull request sin draft. Úsala en cuanto la persona pide cualquiera de esos momentos."
+description: "Orquestador del ciclo: reconoce el momento y llama a quien toca. Un cambio de hasta tres ficheros va por el ciclo lite y crear las issues de un plan prepara su worktree. Úsala al pensar, crear o continuar una tarea, guardar un trozo, pedir o revisar PRs, aplicar sus cambios pedidos u otra pasada."
 ---
 
 Carga la skill `delivery-workflow` y ejecútala con estos argumentos: $ARGUMENTS

@@ -1,6 +1,6 @@
 ---
 name: setup-sandbox
-description: "Activa el sandbox preestablecido en la copia, solo en las herramientas con local en el proyecto: Claude Code (sandbox.enabled y allowedDomains), Cursor (type y networkPolicy), Codex (perfil github-net) y opencode (reglas de permiso). Enseña el diff, aplica al confirmarlo y verifica. Si no puede escribir, da el comando para la terminal. Úsala tras apm install o apm update."
+description: "Activa el sandbox preestablecido en la copia: muestra el diff, aplica al confirmarlo y verifica. Úsala tras `apm install` o `apm update` en las herramientas con local en el proyecto; si no puede escribir, da el comando."
 ---
 
 ### Herramienta: SETUP_SANDBOX
@@ -9,7 +9,7 @@ description: "Activa el sandbox preestablecido en la copia, solo en las herramie
 - **Quién ejecuta cada orden**: lanzas tú `detect` y `apply`. Si `apply` no puede escribir, reintenta fuera del sandbox con aprobación y, si tampoco puede, la persona lo lanza a mano (ver el flujo).
 - **Comando**: `node "<carpeta de esta skill>/scripts/setup-sandbox.mjs" ORDEN [OPCIONES]`, desde la raíz del repositorio.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/setup-sandbox`; en Claude Code, `${CLAUDE_SKILL_DIR}`. Un dominio extra, un socket Unix, pasar `origin` a HTTPS o un permiso `shell` que bloquea un comando es `/expand-sandbox`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`. Un dominio extra, un socket Unix, pasar `origin` a HTTPS o un permiso `shell` que bloquea un comando es `/expand-sandbox`.
 
 #### Especificación de Argumentos
 
@@ -27,7 +27,7 @@ Cada preset activa el sandbox de su herramienta, porque la persona no lo tiene g
 - **Claude Code** (`.claude/settings.local.json`): `sandbox.enabled: true` y `sandbox.network.allowedDomains`. No fija `autoAllowBashIfSandboxed`, así que queda en `false` y Claude pedirá confirmación por comando sandboxed.
 - **Cursor** (`.cursor/sandbox.json`): `type: "workspace_readwrite"`, `networkPolicy.default: "deny"` y `networkPolicy.allow`.
 - **Codex** (`.codex/config.toml`): `default_permissions = "github-net"`, `[features] network_proxy = true` y el perfil `[permissions.github-net]` con `extends = ":workspace"`, `network.enabled = true` y `"host" = "allow"` en `network.domains`. Si el fichero ya existe, solo se añade lo que falta. No escribe `sandbox_mode`.
-- **opencode** (`opencode.json`): reglas en `permissions` (formato V2). Por defecto `shell *` pide confirmación; permite `node`, `bash`, git de trabajo, `gh` y `npm`; `rm`, `git push`, `git reset --hard` y `git clean` piden confirmación aparte (no van en allow). El preset va delante de las reglas que ya tenga la persona; en opencode gana la última que coincide, así que una regla suya al final puede permitir push u otra cosa. opencode no tiene sandbox de sistema: estas reglas acotan con permisos, no aíslan el proceso. Si el fichero usa el formato V1 (`permission`), no se escribe y `notes` lo dice.
+- **opencode** (`opencode.json`): reglas `shell` en `permissions` (formato V2), tomadas de `OPENCODE_RULES`. Por defecto `shell *` pide confirmación (`ask`). Permite (`allow`): `git status`, `git diff`, `git add`, `git commit`, `git fetch`, `git pull`, `git checkout`, `git branch`, `git merge`, `git rev-parse`, `git log`, `git show`, `git show-ref`, `git symbolic-ref`, `git cat-file`, `git remote`, `git read-tree`, `git switch`, `git worktree`, `git -C`, `node`, `bash`, `gh`, `npm`, `mktemp`, `apm install`, `apm approve` y `opencode models`. Pide confirmación (`ask`): `rm`, `git push`, `git reset --hard` y `git clean`, y sus formas con `git -C <ruta>` (`push`, `reset --hard` y `clean`, con o sin argumentos después). El bloque del preset va delante de las reglas que ya tenga la persona, y una regla suya igual a una del preset queda una sola vez, en la posición del preset. En opencode gana la última que coincide, así que una regla suya al final puede permitir push u otra cosa. opencode no tiene sandbox de sistema: estas reglas acotan con permisos, no aíslan el proceso. Si el fichero usa el formato V1 (`permission`), no se escribe y `notes` lo dice.
 - **Dominios**: con forge GitHub, `api.github.com` y `github.com`. Con forge GitLab (`GIT_WORKFLOW_FORGE=gitlab` o `origin` en `gitlab.com`), el host de `origin` y, si hay `GIT_WORKFLOW_FORGE_URL`, el host de esa URL; si difieren, los dos. Además, en todas las herramientas: `registry.npmjs.org` (npm), `nodejs.org` (cabeceras de Node para módulos nativos), `pypi.org` y `files.pythonhosted.org` (pip). Sin comodines.
 - **Versionados**: si un fichero destino ya está en git, `result` es `versionado`, no se escribe y `notes` avisa. `.gitignore` no lo saca de git.
 - **Nunca**: configs en `~/.claude`, `~/.cursor` o `~/.codex`, `failIfUnavailable`, `permissions.allow`/`ask` de Claude, `verify`, watchman, ni cambio de `origin`.

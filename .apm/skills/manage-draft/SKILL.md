@@ -1,6 +1,6 @@
 ---
 name: manage-draft
-description: "Pasa a draft una pull request que ya existe. La usa el orquestador al actualizarla. Para crearla usa la skill manage-pr, para sacarla de draft ready-pull-request y para pedir revisión assign-reviewers."
+description: "Pasa a draft una PR que ya existe. La usa el orquestador al actualizarla; para crearla, `manage-pr`, y para sacarla de draft, `ready-pull-request`."
 ---
 
 ### Herramienta: MANAGE_DRAFT
@@ -10,7 +10,7 @@ description: "Pasa a draft una pull request que ya existe. La usa el orquestador
 - **GitHub**: `bash "<carpeta de esta skill>/scripts/gh.sh" ARGUMENTOS`, desde la raíz del repositorio git. Lanza `gh` con el `FORGE_TOKEN` del `.env` del proyecto. Usa siempre este script: así la acción queda a nombre de la cuenta del token.
 - **Comando**: `bash "<carpeta de esta skill>/scripts/gh.sh" pr ready N --undo`. Para saber si ya está en draft: `bash "<carpeta de esta skill>/scripts/gh.sh" pr view N --json isDraft`.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/manage-draft`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### En GitLab
 

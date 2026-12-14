@@ -1,6 +1,6 @@
 ---
 name: check-status
-description: "Resume la rama actual, la rama base, el modo de trabajo, si el .env tiene el token del forge, la cuenta del token, Node 24+ y OpenCode 2.4.3+ si hay CLI, el remoto y los cambios sin commit. Úsala antes de elegir el momento."
+description: "Resume rama, modo, token del forge, requisitos y cambios sin commit antes de elegir el momento. Úsala al empezar una tarea o cuando el flujo necesite comprobar el estado."
 ---
 
 ### Herramienta: CHECK_STATUS
@@ -9,7 +9,7 @@ description: "Resume la rama actual, la rama base, el modo de trabajo, si el .en
 
 - **Comando de Terminal**: `bash "<carpeta de esta skill>/scripts/check-status.sh"`
 
-El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/check-status`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### Especificación de Argumentos
 
@@ -17,7 +17,7 @@ No recibe argumentos.
 
 #### Reglas de Invocación Críticas
 
-- **Procesamiento de respuestas**: El script escribe, en este orden, el repositorio, la rama, la rama base, el modo (`Mode:`, y en simple mode `Rama por defecto:`), el token de GitHub y GitHub CLI (en GitLab, `Forge:` con el host, el token de GitLab y la cuenta), Node, OpenCode si el comando está en el PATH (`OpenCode:`: la versión, o que hace falta 2.4.3 o superior), los modelos de los agentes (`Modelos:`: sin configurar, configurado o desincronizado), el remoto con los commits por subir y por bajar, el último commit, la pull request abierta de esta rama si hay token (número, `reviewDecision` e issue de `Closes #N`), los ficheros preparados, los modificados sin preparar y los que no tienen seguimiento. Si el código de salida no es 0, lee el error y comunícalo. Toma la rama y los ficheros solo de la salida del script. Si la línea de la pull request dice `CHANGES_REQUESTED` y una issue, el momento es cambios pedidos.
+- **Procesamiento de respuestas**: El script escribe, en este orden, el repositorio, la rama, la rama base, el modo (`Mode:`, y en simple mode `Rama por defecto:`), el token de GitHub y GitHub CLI (en GitLab, `Forge:` con el host, el token de GitLab y la cuenta), Node, OpenCode solo si la herramienta activa es opencode y el comando está en el PATH (`OpenCode:`: la versión, o que hace falta 2.4.3 o superior), los modelos de los agentes de la herramienta activa (`Modelos:`: sin configurar, configurado o desincronizado; si `GIT_WORKFLOW_TOOL` no es válido, dice cómo corregirlo), el remoto con los commits por subir y por bajar, el último commit, la pull request abierta de esta rama si hay token (número, `reviewDecision` e issue de `Closes #N`), los ficheros preparados, los modificados sin preparar y los que no tienen seguimiento. Si el código de salida no es 0, lee el error y comunícalo. Toma la rama y los ficheros solo de la salida del script. Si la línea de la pull request dice `CHANGES_REQUESTED` y una issue, el momento es cambios pedidos.
 - **Modo**: Sale de `.delivery-workflow.yml`, en la raíz de `origin/staging` (sin `staging` en `origin`, de la rama base de `origin`), y no de la copia local: da igual la rama en la que se esté. Lleva una sola línea `mode: team` o `mode: simple`, con comillas o comentarios si se quiere. Sin fichero, el modo es `team`; si el fichero solo está en la copia local, la línea lo dice. `Mode: team` y `Mode: simple` son las dos líneas correctas: cualquier otra dice qué falta, y el flujo para. En simple mode, la línea `Pull request:` es la abierta de `staging` a la rama por defecto, se esté en la rama que se esté; si dice «no se pudo consultar», no des por hecho que no hay ninguna.
 - **Forge**: Sale de `GIT_WORKFLOW_FORGE` (`github` o `gitlab`), del entorno o del `.env`. Sin ella, un `origin` en `gitlab.com` es GitLab y cualquier otro host es GitHub. En una instancia propia de GitLab se declara `GIT_WORKFLOW_FORGE=gitlab`, y `GIT_WORKFLOW_FORGE_URL` da la dirección `https://` cuando la web no está en el host de `origin`. El token del forge es `FORGE_TOKEN`; `GITHUB_TOKEN` y `GITLAB_TOKEN` valen si no está.
 - **Cambios pedidos en GitLab**: La línea dice `CHANGES_REQUESTED` si un revisor pidió cambios o si queda sin resolver un hilo abierto por alguien distinto del autor. Sigue así hasta que se resuelve. Dice `APPROVED` con alguna aprobación y ninguna pendiente.
@@ -32,4 +32,5 @@ No recibe argumentos.
 - **Si `Modelos:` dice «sin configurar» o «desincronizado»**: No es un error y no bloquea nada. Dilo una vez: los agentes usan el modelo del chat, y para elegir uno la persona ejecuta `/configure-models` (tras `apm install` o `apm update` se vuelven a poner las líneas de modelo que `apm install` borra). Si dice «no se pudo comprobar», sigue. Si la línea dice que los agentes de opencode aún llevan `skills:`, di además que ejecute `/configure-models` antes de usar el flujo: un proveedor `openai-compatible` puede rechazar ese campo.
 - **Si falta `gh` (en GitHub) o Node 24+**: La issue, la pull request, las etiquetas, la spec en la issue y la caché de revisores van a fallar. Pide a la persona que los instale antes de dejar la tarea escrita. `gh` sigue siendo obligatorio en GitHub.
 - **`gh` anterior a 2.82.1 (GitHub)**: si `gh` está instalado y `gh version` se puede leer y es menor que `2.82.1`, avisa que hay que actualizar: `gh pr edit` falla en versiones antiguas. El resto de la salida y el código de salida no cambian. A `2.82.1` o más no avisa. Si no se puede leer la versión, tampoco. `gh` sigue siendo obligatorio en GitHub. En GitLab no hay este aviso.
-- **Si `OpenCode:` pide 2.4.3 o superior**: No es un error y no bloquea nada. Dilo una vez: la persona tiene que actualizar OpenCode a 2.4.3 o superior. Sin línea `OpenCode:`, el comando no está en el PATH: no lo pidas.
+- **Si `OpenCode:` pide 2.4.3 o superior**: Solo aplica en opencode. No es un error y no bloquea nada. Dilo una vez: la persona tiene que actualizar OpenCode a 2.4.3 o superior. Sin línea `OpenCode:`, o no trabajas en opencode o el comando no está en el PATH: no lo pidas en otras herramientas.
+- **Si `Modelos:` dice que `GIT_WORKFLOW_TOOL` no es válido**: No bloquea el resto de la salida. Dilo una vez: corregir `GIT_WORKFLOW_TOOL` en el `.env` o en el entorno con `opencode|claude|cursor|codex`.

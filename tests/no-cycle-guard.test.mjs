@@ -86,7 +86,10 @@ test("check_status_no_escribe_la_linea_de_guardia", () => {
     1,
     "entre Modelos: y Remoto: no se cuela otra línea de salida",
   );
-  assert.match(skill, /los modelos de los agentes \(`Modelos:`: sin configurar, configurado o desincronizado\), el remoto con los commits/);
+  assert.match(
+    skill,
+    /los modelos de los agentes de la herramienta activa \(`Modelos:`: sin configurar, configurado o desincronizado; si `GIT_WORKFLOW_TOOL` no es válido, dice cómo corregirlo\), el remoto con los commits/,
+  );
   assert.match(skill, /\*\*Si `Modelos:` dice/);
   assert.match(script, /^[ \t]*echo "Último commit: /m);
 });

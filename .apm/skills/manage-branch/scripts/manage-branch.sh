@@ -135,7 +135,13 @@ create_worktree() {
 
   if [[ -f "${root}/.env" && ! -e "${dir}/.env" ]]; then
     ln -s "${root}/.env" "${dir}/.env"
-    echo ".env: enlazado al de la copia principal."
+    # Git Bash puede copiar el fichero en Windows; evita dejar un token desactualizado.
+    if [[ -L "${dir}/.env" ]]; then
+      echo ".env: enlazado al de la copia principal."
+    else
+      rm -- "${dir}/.env"
+      echo ".env: se leerá desde la copia principal (sin enlace simbólico)."
+    fi
   fi
 
   install=$(install_command "$dir")

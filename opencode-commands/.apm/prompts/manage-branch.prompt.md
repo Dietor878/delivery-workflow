@@ -1,5 +1,5 @@
 ---
-description: "Crea la rama de trabajo número-tipo-descripcion desde la rama base detectada o desde otra base; con --worktree, en un worktree aparte con los agentes y las skills de la copia principal. Úsala al empezar; para commits usa manage-commit y para la pull request, manage-pr."
+description: "Crea la rama `número-tipo-descripcion` desde la base, o un worktree con `--worktree`. Úsala al empezar; para commits, `commit-changes`, y para la PR, `manage-pr`."
 ---
 
 Carga la skill `manage-branch` y ejecútala con estos argumentos: $ARGUMENTS

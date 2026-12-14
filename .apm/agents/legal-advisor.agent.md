@@ -1,6 +1,6 @@
 ---
 name: legal-advisor
-description: "Responde las consultas legales de protección de datos que la guía no resuelve, con data-protection-guideline y el MCP de EUR-Lex, y publica las respuestas con su fuente en la issue. No certifica cumplimiento. Lo llama el orquestador delivery-workflow cuando un reporte trae «Consultas legales»."
+description: "Responde las consultas legales de datos que la guía no resuelve, con `data-protection-guideline` y el MCP `eur-lex`, y publica fuentes en la issue; no certifica. Lo llama el orquestador cuando un reporte trae «Consultas legales»."
 mode: all
 skills:
   - issue-spec

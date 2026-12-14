@@ -1,6 +1,6 @@
 ---
 name: issue-spec
-description: "Lee y escribe la spec, el plan y las tasks de una tarea en su issue del forge sin tocar la parte de arriba, marca tasks, cambia el estado, publica y lee los comentarios de ronda y comprueba su rastro. También lee las revisiones de la PR y escribe spec, plan y tasks en un comentario de revisión. La usan el orquestador delivery-workflow y los subagentes del ciclo."
+description: "Lee y escribe spec, plan y tasks en la issue del forge sin tocar la parte de arriba, y gestiona casillas, estado, comentarios de ronda y revisiones. La usan el orquestador y los subagentes del ciclo."
 ---
 
 ### Herramienta: ISSUE_SPEC
@@ -8,7 +8,7 @@ description: "Lee y escribe la spec, el plan y las tasks de una tarea en su issu
 - **Descripción**: Úsala para todo lo que el ciclo lee o escribe en la issue: las secciones `## Spec`, `## Plan` y `## Tasks`, las casillas de las tasks, la línea Estado y los comentarios de ronda y de cierre. Con `--revision` opera sobre el último comentario `<!-- Revisión N -->` de una cuenta aceptada y no toca el cuerpo. Para crear la issue usa `manage-issue`. La parte de arriba (la plantilla del tipo) no la cambia esta skill.
 - **Comando de Terminal**: `node "<carpeta de esta skill>/scripts/issue-spec.mjs" COMANDO N ...`
 
-El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/issue-spec`; en Claude Code, `${CLAUDE_SKILL_DIR}`. Requiere Node 24+. En GitHub, además `gh` y el `FORGE_TOKEN` del `.env` del proyecto: el script lanza `gh` con ese token, no con la sesión de `gh`. En GitLab, `curl` y el `FORGE_TOKEN` del `.env`: los comandos son los mismos, los comentarios de sistema quedan fuera y la pull request es el merge request.
+El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`. Requiere Node 24+. En GitHub, además `gh` y el `FORGE_TOKEN` del `.env` del proyecto: el script lanza `gh` con ese token, no con la sesión de `gh`. En GitLab, `curl` y el `FORGE_TOKEN` del `.env`: los comandos son los mismos, los comentarios de sistema quedan fuera y la pull request es el merge request.
 
 La forma de las tres secciones está en `<carpeta de esta skill>/assets/spec.md`, `plan.md` y `tasks.md`. El ciclo lite usa `assets/spec-lite.md`, con las tres secciones cortas en un fichero. Un comentario de revisión rellena esas mismas plantillas. Encima solo va `<!-- Revisión N -->`, que es su parte de arriba.
 

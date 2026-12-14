@@ -1,11 +1,11 @@
 ---
 name: assign-reviewers
-description: "Verifica los logins ya resueltos, pide su revisión en la pull request y la saca de draft. La ejecuta el orquestador delivery-workflow al pedir revisión."
+description: "Verifica los logins resueltos, pide revisión en la PR y la saca de draft. La ejecuta el orquestador al pedir revisión."
 ---
 
 ### ASSIGN_REVIEWERS
 
-La ejecuta el orquestador con la PR y los logins ya resueltos. Antes de llamar, `node "<carpeta de esta skill>/scripts/gitlab.mjs" forge` escribe `github` o `gitlab`. Con `gitlab`, sigue «En GitLab». Con `github`, cada llamada a GitHub va por `bash "<carpeta de esta skill>/scripts/gh.sh" ARGUMENTOS`, desde la raíz del repositorio git: lanza `gh` con el `FORGE_TOKEN` del `.env` del proyecto. Llama a `gh` solo a través de `gh.sh`: `gh` directo usaría otra cuenta. Abajo, `gh.sh` es `bash "<carpeta de esta skill>/scripts/gh.sh"`. La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/assign-reviewers`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La ejecuta el orquestador con la PR y los logins ya resueltos. Antes de llamar, `node "<carpeta de esta skill>/scripts/gitlab.mjs" forge` escribe `github` o `gitlab`. Con `gitlab`, sigue «En GitLab». Con `github`, cada llamada a GitHub va por `bash "<carpeta de esta skill>/scripts/gh.sh" ARGUMENTOS`, desde la raíz del repositorio git: lanza `gh` con el `FORGE_TOKEN` del `.env` del proyecto. Llama a `gh` solo a través de `gh.sh`: `gh` directo usaría otra cuenta. Abajo, `gh.sh` es `bash "<carpeta de esta skill>/scripts/gh.sh"`. La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 1. Leer autor, borrador y revisores actuales con `gh.sh pr view NUMERO --repo OWNER/REPO --json author,isDraft,reviewRequests`. Excluir al autor y deduplicar logins.
 2. Verificar en vivo que cada login sigue siendo colaborador mediante `gh.sh api repos/OWNER/REPO/collaborators/LOGIN`. Ante un rechazo, devuelve el nombre al orquestador: no elijas otra persona.

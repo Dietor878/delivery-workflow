@@ -284,7 +284,14 @@ else
   fi
 fi
 
-if command -v opencode >/dev/null 2>&1; then
+export GIT_WORKFLOW_SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+active_tool=""
+detect_tool_script="$(dirname "${BASH_SOURCE[0]}")/../../configure-models/scripts/detect-active-tool.mjs"
+if command -v node >/dev/null 2>&1 && [[ -f "$detect_tool_script" ]]; then
+  active_tool=$(node "$detect_tool_script" --root "$root" 2>/dev/null) || active_tool=""
+fi
+
+if [[ "$active_tool" == opencode ]] && command -v opencode >/dev/null 2>&1; then
   if opencode_raw=$(opencode --version 2>/dev/null) &&
     [[ "$opencode_raw" =~ ([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
     opencode_version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
@@ -302,7 +309,11 @@ fi
 models_script="$(dirname "${BASH_SOURCE[0]}")/../../configure-models/scripts/configure-models.mjs"
 models=""
 if [[ -f "$models_script" ]] && command -v node >/dev/null 2>&1; then
-  models=$(node "$models_script" status 2>/dev/null) || models=""
+  if [[ -n "$active_tool" ]]; then
+    models=$(node "$models_script" status --target "$active_tool" 2>/dev/null) || models=""
+  else
+    models=$(node "$models_script" status 2>/dev/null) || models=""
+  fi
 fi
 echo "Modelos: ${models:-no se pudo comprobar (falta Node o la skill configure-models)}"
 

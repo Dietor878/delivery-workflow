@@ -1,6 +1,6 @@
 ---
 name: ready-pull-request
-description: "Saca de draft una pull request que ya existe, sin pedir revisión. La usa el orquestador cuando hay que dejarla lista; para volver a draft, usa manage-draft."
+description: "Saca de draft una PR que ya existe, sin pedir revisión. La usa el orquestador al dejarla lista; para volver a draft, `manage-draft`."
 ---
 
 ### Herramienta: READY_PULL_REQUEST
@@ -10,7 +10,7 @@ description: "Saca de draft una pull request que ya existe, sin pedir revisión.
 - **GitHub**: `bash "<carpeta de esta skill>/scripts/gh.sh" ARGUMENTOS`, desde la raíz del repositorio git. Lanza `gh` con el `FORGE_TOKEN` del `.env` del proyecto. Usa siempre este script: así la acción queda a nombre de la cuenta del token.
 - **Comando**: `bash "<carpeta de esta skill>/scripts/gh.sh" pr ready N`. Para saber si ya está lista: `bash "<carpeta de esta skill>/scripts/gh.sh" pr view N --json isDraft`.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/ready-pull-request`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### En GitLab
 

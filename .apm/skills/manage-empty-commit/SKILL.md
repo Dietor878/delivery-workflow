@@ -1,6 +1,6 @@
 ---
 name: manage-empty-commit
-description: "Crea el commit vacío de apertura `chore: open #N` en la rama de trabajo, o en staging en simple mode. Úsala al empezar; para guardar ficheros, usa commit-changes."
+description: "Crea el commit vacío `chore: open #N` en la rama de trabajo, o en `staging` en simple mode. Úsala al empezar; para ficheros, `commit-changes`."
 ---
 
 ### Herramienta: MANAGE_EMPTY_COMMIT
@@ -8,7 +8,7 @@ description: "Crea el commit vacío de apertura `chore: open #N` en la rama de t
 - **Descripción**: Úsala para el commit vacío de apertura, `chore: open #N`. Para guardar ficheros, usa `commit-changes`.
 - **Comando de Terminal**: `bash "<carpeta de esta skill>/scripts/manage-empty-commit.sh" "[NUMERO]" [--simple]`
 
-El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/manage-empty-commit`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 Fuente del mensaje: el tipo `chore` de [github-pr](https://www.skills.sh/gentleman-programming/gentleman-skills/github-pr).
 

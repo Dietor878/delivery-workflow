@@ -1,6 +1,6 @@
 ---
 name: assign-author
-description: "Asigna una issue o una pull request a la cuenta del token del forge del proyecto. Úsala para el autor; para revisores, usa assign-reviewers."
+description: "Asigna una issue o PR a la cuenta del token del forge. Úsala para el autor; para revisores, `assign-reviewers`."
 ---
 
 ### Herramienta: ASSIGN_AUTHOR
@@ -12,7 +12,7 @@ description: "Asigna una issue o una pull request a la cuenta del token del forg
 - **Pull request**: `bash "<carpeta de esta skill>/scripts/gh.sh" pr edit N --add-assignee @me`.
 - **Login**: `bash "<carpeta de esta skill>/scripts/gh.sh" api user --jq .login`.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/assign-author`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### En GitLab
 

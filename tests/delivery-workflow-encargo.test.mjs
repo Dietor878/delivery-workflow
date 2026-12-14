@@ -31,7 +31,7 @@ const ISSUE_SPEC_CYCLE_AGENTS = [
   "concept-tester.agent.md",
 ];
 
-const NODE_ISSUE_SPEC = /node "\.agents\/skills\/issue-spec\/scripts\/issue-spec\.mjs"/;
+const NODE_ISSUE_SPEC = /node "<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs"/;
 
 const PARSE_PATTERNS = [
   String.raw`^Issue:\s+([1-9][0-9]*)\s*$`,
@@ -186,7 +186,7 @@ test("cierre_fallo_de_codigo_sigue_con_task", () => {
 const REPORT_AGENTS = ["code-developer", "code-tester", "concept-developer", "concept-tester"];
 const formatting = (agent) => {
   const text = readFileSync(join(AGENTS, `${agent}.agent.md`), "utf8");
-  return text.split("4. **Formateo:**")[1].split("\n\n## ")[0];
+  return text.split(/\d+\. \*\*Formateo:\*\*/)[1].split("\n\n## ")[0];
 };
 
 test("agentes_del_ciclo_devuelven_cinco_lineas_y_reporte", () => {
@@ -231,6 +231,15 @@ test("orquestador_no_repite_suite", () => {
   assert.doesNotMatch(`${skill}\n${flows}`, /\b(?:node --test|pnpm (?:run )?test|npm (?:run )?test|pytest|ruff (?:check|format)|lint-imports)\b/i);
 });
 
+test("code_developer_avisa_una_vez_si_falta_documentacion_de_dependencias", () => {
+  const codeDev = readFileSync(join(AGENTS, "code-developer.agent.md"), "utf8");
+  assert.match(codeDev, /<carpeta de la skill setup-context7>\/scripts\/setup-context7\.mjs" detect/);
+  assert.match(codeDev, /tools\[\]\.docsRefresh/);
+  assert.match(codeDev, /Si hay `pending`, añade un único aviso al cierre/);
+  assert.match(codeDev, /No llames a `apply`, no cambies la regla y no reindexes/);
+  assert.match(codeDev, /Un canal `unavailable` no demuestra que una dependencia sea nueva/);
+});
+
 test("reduccion_de_tokens_prioridades_1_a_5_1", () => {
   const skill = readFileSync(SKILL, "utf8");
   const flows = readFileSync(join(root, ".apm/skills/delivery-workflow/references/flows.md"), "utf8");
@@ -243,9 +252,9 @@ test("reduccion_de_tokens_prioridades_1_a_5_1", () => {
   assert.match(skill, /`code-developer`: `read N --section spec,plan --task <su task> --round <su ronda>`/);
   assert.match(skill, /`code-tester`: `read N --section spec,plan`, sin `--round`/);
   assert.match(skill, /TASK-01, solo `read N --task TASK-01`/);
-  assert.match(codeDev, /\.agents\/skills\/issue-spec\/scripts\/issue-spec\.mjs" read N --section spec,plan --task TASK-NN --round R/);
-  assert.match(codeTest, /\.agents\/skills\/issue-spec\/scripts\/issue-spec\.mjs" read N --task TASK-01/);
-  assert.match(codeTest, /\.agents\/skills\/issue-spec\/scripts\/issue-spec\.mjs" read N --section spec,plan`, sin `--round`/);
+  assert.match(codeDev, /<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs" read N --section spec,plan --task TASK-NN --round R/);
+  assert.match(codeTest, /<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs" read N --task TASK-01/);
+  assert.match(codeTest, /<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs" read N --section spec,plan`, sin `--round`/);
 
   // Prioridad 2: agrupación de tasks en rondas cohesivas por capa (objetivo 2-5 rondas)
   assert.match(conceptDev, /2 a 5 rondas de código por issue/);
@@ -271,24 +280,26 @@ test("reduccion_de_tokens_prioridades_1_a_5_1", () => {
 test("invocacion_issue_spec_con_ruta_node_en_los_cuatro_agentes_del_ciclo", () => {
   for (const file of ISSUE_SPEC_CYCLE_AGENTS) {
     const text = readFileSync(join(AGENTS, file), "utf8");
-    assert.match(text, NODE_ISSUE_SPEC, `${file}: debe invocar issue-spec con node y la ruta bajo .agents/skills`);
+    assert.match(text, NODE_ISSUE_SPEC, `${file}: debe invocar issue-spec con node y la carpeta de la skill`);
   }
 });
 
 test("opencode_continuar_subagent_exige_agent_y_sessionID", () => {
-  const skill = readFileSync(SKILL, "utf8");
+  const skill = readSkill();
+  const toolPaths = readFileSync(join(referencesDir, "tool-paths.md"), "utf8");
   const section = skill.split("**Qué subagente, nuevo o el mismo.**")[1]?.split("**Qué lee cada uno.**")[0] ?? "";
   assert.ok(section, "SKILL debe incluir Qué subagente, nuevo o el mismo");
+  assert.match(section, /references\/tool-paths\.md/, "SKILL debe remitir subagentes a tool-paths");
 
-  const start = section.search(/OpenCode/);
-  assert.ok(start !== -1, "SKILL debe describir continuar en OpenCode");
-  const opencode = section.slice(start);
+  const start = toolPaths.search(/OpenCode/);
+  assert.ok(start !== -1, "tool-paths debe describir continuar en OpenCode");
+  const opencode = toolPaths.slice(start);
   assert.match(opencode, /`subagent`/, "la instrucción de OpenCode debe nombrar la herramienta subagent");
   assert.match(opencode, /`prompt`/, "la instrucción de OpenCode cubre un prompt nuevo");
   assert.match(opencode, /`agent`/, "la instrucción de continuar en OpenCode con prompt nuevo debe nombrar agent");
   assert.match(opencode, /`sessionID`/, "la instrucción de continuar en OpenCode con prompt nuevo debe nombrar sessionID");
-  assert.doesNotMatch(opencode, /subagent_type/, "la instrucción de OpenCode no usa subagent_type de Cursor");
-  assert.doesNotMatch(opencode, /\bresume\b/, "la instrucción de OpenCode no usa resume de Cursor");
+  assert.match(opencode, /no uses `subagent_type`/, "tool-paths debe prohibir subagent_type de Cursor");
+  assert.match(opencode, /no uses `resume`|`resume` de Cursor/, "tool-paths debe prohibir resume de Cursor");
 
   for (const name of ["code-developer", "code-tester", "pr-reviewer", "pr-second-reviewer", "pr-judge"]) {
     assert.ok(section.includes(`\`${name}\``), `${name} se lanza siempre nuevo`);
@@ -524,4 +535,21 @@ test("skill_no_nombra_reporte_para_review_pr_ni_revisores", () => {
     }
   }
   assert.doesNotMatch(skill, /revisores de pull request tienen su propio/i);
+});
+
+test("skills_sin_parrafo_de_cuatro_herramientas", () => {
+  const skillsRoot = join(root, ".apm", "skills");
+  const toolPaths = join(skillsRoot, "delivery-workflow", "references", "tool-paths.md");
+  assert.ok(existsSync(toolPaths), "tool-paths.md");
+  const forbidden = /en opencode, Cursor y Codex.*CLAUDE_SKILL_DIR/;
+  for (const name of readdirSync(skillsRoot, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
+    const skillFile = join(skillsRoot, name, "SKILL.md");
+    if (!existsSync(skillFile) || name === "delivery-workflow") continue;
+    const text = readFileSync(skillFile, "utf8");
+    assert.doesNotMatch(text, forbidden, `${name}/SKILL.md no debe listar las cuatro herramientas en la carpeta de la skill`);
+  }
+  const claudeSkill = join(skillsRoot, "check-status", "SKILL.md");
+  if (existsSync(claudeSkill)) {
+    assert.doesNotMatch(readFileSync(claudeSkill, "utf8"), forbidden);
+  }
 });

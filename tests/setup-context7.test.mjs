@@ -27,6 +27,8 @@ import {
   setRule,
   removeRule,
   ruleBlock,
+  ruleLibraries,
+  docsRagCoverage,
   RULE_START,
   envFileHasKey,
   keyState,
@@ -302,6 +304,13 @@ test("removeRule quita el bloque, deja el texto del usuario y vacía lo que solo
   assert.equal(removeRule(null).result, "ausente");
 });
 
+test("ruleLibraries lee solo las librerías del bloque gestionado", () => {
+  const text = `# Proyecto\n\n- fuera\n\n${ruleBlock(["react", "@tanstack/query"])}\n\n- también-fuera\n`;
+  assert.deepEqual(ruleLibraries(text), ["react", "@tanstack/query"]);
+  assert.deepEqual(ruleLibraries("# Sin bloque\n- react\n"), []);
+  assert.deepEqual(ruleLibraries(null), []);
+});
+
 test("apply escribe config y regla en Cursor, y un segundo apply no cambia nada", async () => {
   const root = project(["cursor"]);
   const [r1] = await exec(root, ["apply", "--libs", "react,prisma"]);
@@ -461,6 +470,72 @@ test("detect junta dependencias, herramientas y estado, y no escribe nada", asyn
   assert.equal(cursor.configFile, "~/.cursor/mcp.json");
   assert.equal(cursor.rule, true);
   assert.equal(cursor.withKey, false);
+});
+
+test("detect marca solo la dependencia que falta en Context7", async () => {
+  const root = project(["cursor"]);
+  writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { react: "19", zod: "4", typescript: "5" } }));
+  writeFileSync(join(root, "package-lock.json"), JSON.stringify({ packages: { "node_modules/transitiva": { version: "1.0.0" } } }));
+  await exec(root, ["apply", "--libs", "react"]);
+
+  const out = await exec(root, ["detect"]);
+  assert.deepEqual(out.tools[0].docsRefresh, [
+    {
+      channel: "context7",
+      command: "/setup-context7",
+      status: "ready",
+      pending: [{ name: "zod", ecosystem: "npm", sources: ["package.json"] }],
+    },
+  ]);
+});
+
+test("detect marca solo la dependencia que falta en docs-rag y no cambia el índice", async () => {
+  const root = project(["cursor"]);
+  writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { react: "19", zod: "4" } }));
+  mkdirSync(join(root, ".cursor"), { recursive: true });
+  writeFileSync(join(root, ".cursor/mcp.json"), JSON.stringify({ mcpServers: { "docs-rag": { command: "uv" } } }));
+  mkdirSync(join(root, ".docs-rag"), { recursive: true });
+  const inventory = JSON.stringify({ packages: { "npm:react": { package: "react", ecosystem: "npm", status: "no_docs" } } });
+  writeFileSync(join(root, ".docs-rag/inventory.json"), inventory);
+
+  const out = await exec(root, ["detect"]);
+  assert.deepEqual(out.tools[0].docsRefresh[0].pending, [{ name: "zod", ecosystem: "npm", sources: ["package.json"] }]);
+  assert.equal(out.tools[0].docsRefresh[0].command, "/setup-docs-rag");
+  assert.equal(read(root, ".docs-rag/inventory.json"), inventory);
+});
+
+test("detect no pide actualizar un canal al día ni un proyecto sin canal", async () => {
+  const covered = project(["cursor"]);
+  writeFileSync(join(covered, "package.json"), JSON.stringify({ dependencies: { react: "19" } }));
+  await exec(covered, ["apply", "--libs", "react"]);
+  assert.deepEqual((await exec(covered, ["detect"])).tools[0].docsRefresh[0].pending, []);
+
+  const none = project(["cursor"]);
+  writeFileSync(join(none, "package.json"), JSON.stringify({ dependencies: { react: "19" } }));
+  assert.deepEqual((await exec(none, ["detect"])).tools[0].docsRefresh, []);
+});
+
+test("la comprobación usa solo dependencias directas sugeridas", async () => {
+  const root = project(["cursor"]);
+  writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { react: "19", typescript: "5" } }));
+  writeFileSync(join(root, "package-lock.json"), JSON.stringify({ packages: { "node_modules/zod": { version: "4.0.0" } } }));
+  await exec(root, ["apply", "--libs", "react"]);
+  assert.deepEqual((await exec(root, ["detect"])).tools[0].docsRefresh[0].pending, []);
+});
+
+test("detect separa ambos canales y no inventa pendientes con un inventario RAG inválido", async () => {
+  const root = project(["cursor"]);
+  writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { react: "19", zod: "4" } }));
+  await exec(root, ["apply", "--libs", "react"]);
+  writeFileSync(join(root, ".cursor/mcp.json"), JSON.stringify({ mcpServers: { "docs-rag": { command: "uv" } } }));
+  mkdirSync(join(root, ".docs-rag"), { recursive: true });
+  writeFileSync(join(root, ".docs-rag/inventory.json"), "{roto");
+
+  assert.deepEqual(docsRagCoverage(root), { status: "unavailable", reason: "invalid", packages: [] });
+  const refresh = (await exec(root, ["detect"])).tools[0].docsRefresh;
+  assert.deepEqual(refresh.map((item) => item.channel), ["context7", "docs-rag"]);
+  assert.deepEqual(refresh[0].pending.map((dependency) => dependency.name), ["zod"]);
+  assert.deepEqual(refresh[1], { channel: "docs-rag", command: "/setup-docs-rag", status: "unavailable", reason: "invalid", pending: [] });
 });
 
 test("--target rechaza una herramienta desconocida o sin carpeta, y sin carpetas de agentes explica qué hacer", async () => {

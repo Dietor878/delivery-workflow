@@ -1,6 +1,6 @@
 ---
 name: say-it-straight
-description: "Prosa en español para issues, spec, PRs y docs: declarativa, concreta y sin relleno defensivo. La usan el orquestador (al rellenar la issue y la PR), concept-developer, code-tester y concept-tester. Fuera de alcance: commits (commit-changes, inglés) y chat del orquestador."
+description: "Prosa en español para issues, spec, PRs y docs: declarativa y concreta. Úsala al escribir esos textos; los commits van en inglés con `commit-changes`."
 ---
 
 # Skill: Say it straight

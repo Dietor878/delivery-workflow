@@ -1,6 +1,6 @@
 ---
 name: setup-simple-mode
-description: "Activa o quita el simple mode del proyecto: deja .delivery-workflow.yml con mode: simple en staging y lo sube a origin, o lo borra para volver al team mode. Puede crear staging desde la rama por defecto. Úsala una vez, antes de la primera tarea, si la persona trabaja sola."
+description: "Activa o quita el simple mode con `.delivery-workflow.yml` en `staging`. Úsala una vez, antes de la primera tarea, si la persona trabaja sola."
 ---
 
 ### Herramienta: SETUP_SIMPLE_MODE
@@ -8,7 +8,7 @@ description: "Activa o quita el simple mode del proyecto: deja .delivery-workflo
 - **Descripción**: Úsala para activar el simple mode con la persona, o para volver al team mode. `check-status` lee el modo de `.delivery-workflow.yml` en `origin/staging`, así que el fichero tiene que estar commiteado en `staging` y subido. Esta skill lo deja ahí con un commit propio. Funciona igual en GitHub y en GitLab: solo usa git.
 - **Comando de Terminal**: `bash "<carpeta de esta skill>/scripts/setup-simple-mode.sh" ORDEN [OPCIONES]`, desde la raíz del repositorio git.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/setup-simple-mode`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### Especificación de Argumentos
 

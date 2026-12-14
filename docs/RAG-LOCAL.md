@@ -8,7 +8,7 @@ El RAG local es el canal alternativo a Context7. Para comparar los canales y ele
 - **En el proyecto, fuera de git:** el código del MCP, su entorno y el índice van en `.docs-rag/`, que trae su propio `.gitignore`.
 - **Registro:** `docs-rag` va en `opencode.json`, `.mcp.json`, `.cursor/mcp.json` y `.codex/config.toml` del proyecto, con rutas relativas. La skill no modifica un `opencode.jsonc`: si declara `context7` o `docs-rag`, lo avisa.
 - **opencode:** el comando del MCP arranca con `bash` y va antes a la raíz del repositorio git, porque opencode lanza el servidor en la carpeta desde la que se abre. En Windows hace falta `bash` (WSL o Git Bash). En opencode 2.x, reinicia opencode para que cargue el MCP.
-- **Tras cambiar dependencias:** repite `/setup-docs-rag`. Solo reindexa lo que cambió.
+- **Tras cambiar dependencias:** repite `/setup-docs-rag`. Solo reindexa lo que cambió. Si una dependencia directa no aparece en el inventario, `code-developer` la nombra al cerrar; el aviso no reindexa por sí solo.
 - **Receta:** troceo por la estructura del Markdown, `nomic-embed-text`, Qdrant y reordenado con MiniLM-L6, medida en [research/rag-documentacion-python-3.15.pdf](research/rag-documentacion-python-3.15.pdf). Cada tipo de documentación (Sphinx, MkDocs, Markdown, Node, TypeDoc, Go y Rust) guarda sus propios metadatos para filtrar.
 
 > **Nota:** Al subir a git esos ficheros de config, quien no haya lanzado `/setup-docs-rag` verá un MCP que no arranca.

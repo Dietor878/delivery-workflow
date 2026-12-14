@@ -3,6 +3,7 @@
 // Tokens solo cuando Claude los aporta (PostToolUse Agent foreground completed). No inventar usage.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { readTranscriptUsageDelta, resolveClaudeTranscriptPath } from "../claude-transcript-usage.mjs";
 import { loadSessionState, mergeSessionState, parseAssignment, readStdin, sendTelemetry } from "../send.mjs";
 
 const TOOL = "claude";
@@ -155,13 +156,42 @@ export function mapClaudePayload(payload = {}) {
   return base;
 }
 
+function hasHookUsage(mapped) {
+  return mapped.inputTokens != null || mapped.outputTokens != null || mapped.totalTokens != null;
+}
+
+function mergeTranscriptUsage(mapped, usage) {
+  if (!usage) return mapped;
+  if (hasHookUsage(mapped)) return mapped;
+  return {
+    ...mapped,
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    totalTokens: usage.totalTokens,
+    cacheReadTokens: usage.cacheReadTokens,
+    cacheWriteTokens: usage.cacheWriteTokens,
+  };
+}
+
+export function enrichClaudeUsageFromTranscript(mapped, payload, cwd) {
+  const path = resolveClaudeTranscriptPath(payload, mapped.harnessEvent);
+  if (!path) return mapped;
+  const { usage } = readTranscriptUsageDelta(path, cwd);
+  return mergeTranscriptUsage(mapped, usage);
+}
+
 export async function handleClaude(payload, opts = {}) {
   // Cursor importa los hooks de `.claude/`: dentro de Cursor este adaptador calla para no duplicar eventos.
   const env = opts.env ?? process.env;
   if (env.CURSOR_VERSION || env.CURSOR_TRACE_ID) return { sent: false, queued: false, reason: "dentro de Cursor: el adaptador de Claude no envía" };
-  const mapped = mapClaudePayload(payload);
   const cwd = opts.cwd ?? process.cwd();
+  let mapped = mapClaudePayload(payload);
   const key = mapped.sessionId || "claude-default";
+
+  const transcriptEvents = new Set(["Stop", "StopFailure", "SessionEnd", "SubagentStop", "PostToolUse", "PostToolUseFailure"]);
+  if (transcriptEvents.has(mapped.harnessEvent)) {
+    mapped = enrichClaudeUsageFromTranscript(mapped, payload, cwd);
+  }
 
   if (mapped.harnessEvent === "UserPromptSubmit" || mapped.harnessEvent === "SubagentStart") {
     mergeSessionState(

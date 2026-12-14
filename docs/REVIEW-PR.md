@@ -45,7 +45,7 @@ La revisión empieza por los checks: los de GitHub Actions o los del pipeline de
 
 Los dos que revisan comprueban que el cambio responde a la issue, la calidad del código y la coherencia con el proyecto. Leen la lista de ficheros cambiados y después cada fichero, por tramos si hace falta, y dicen cuáles no han revisado.
 
-Cada agente escribe su reporte completo en un fichero: `pr-reviewer.md`, `pr-second-reviewer.md` y `pr-judge.md`, en la carpeta `review-pr-<N>-<commit>` de la carpeta temporal del sistema, con el número de la pull request y el commit revisado. La carpeta queda fuera del repositorio, y los reportes no se publican en el forge. Antes de lanzar los agentes, la revisión borra los reportes que queden de un intento anterior con la misma pull request y el mismo commit.
+Cada agente escribe su reporte completo en un fichero: `pr-reviewer.md`, `pr-second-reviewer.md` y `pr-judge.md`. Cada ejecución crea una carpeta temporal exclusiva `review-pr-<N>-<commit>-<único>` fuera del repositorio, con el número de la pull request y el commit revisado. Dos revisiones simultáneas del mismo commit conservan sus propios informes. Los reportes no se publican en el forge.
 
 Cada punto del reporte empieza por `### Problema N`, y la revisión lee del fichero del juez un punto cada vez, cuando te lo explica. Si un agente no puede escribir su fichero, devuelve el reporte completo en el chat y la revisión usa ese texto.
 

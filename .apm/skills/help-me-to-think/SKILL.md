@@ -1,6 +1,6 @@
 ---
 name: help-me-to-think
-description: "Elige la entrevista que afila la tarea antes de dejarla escrita y cierra con un resumen para la skill manage-issue. Úsala en el momento «pensar la tarea»."
+description: "Elige la entrevista que afila la tarea y cierra con un resumen para `manage-issue`. Úsala en el momento «pensar la tarea»."
 ---
 
 # Skill: Help me to think

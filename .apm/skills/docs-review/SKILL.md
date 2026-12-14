@@ -1,6 +1,6 @@
 ---
 name: docs-review
-description: "Comprueba la documentación de raíz del repositorio (README, LICENSE, NOTICE, CONTRIBUTING, etc.), crea la que falte desde plantillas sin pisar ficheros existentes y propone mejoras. AGENTS.md queda para setup-constitution. Úsala tras apm install en un proyecto consumidor."
+description: "Comprueba la documentación de raíz del repositorio y crea desde plantillas la que falte, sin pisar ficheros existentes. Úsala tras `apm install` en un proyecto consumidor; `AGENTS.md` queda para `setup-constitution`."
 ---
 
 ### Herramienta: DOCS_REVIEW
@@ -8,7 +8,7 @@ description: "Comprueba la documentación de raíz del repositorio (README, LICE
 - **Descripción**: Úsala para dejar al día la documentación habitual en la **raíz** del repositorio: comprueba qué ficheros existen, **crea los ausentes** con plantillas y, sobre los que ya hay, devuelve **sugerencias** de mejora. No sustituye `setup-compliance` (`docs/`), `setup-constitution` (`docs/CONSTITUTION.md` y `AGENTS.md`) ni `setup-docs-rag`.
 - **Comando de Terminal**: `node "<carpeta de esta skill>/scripts/docs-review.mjs" ORDEN [OPCIONES]`, desde la raíz del repositorio.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/docs-review`; en Claude Code, `${CLAUDE_SKILL_DIR}`. La lanzas con `/docs-review` (en Codex, `$docs-review`). Requiere Node 24 o superior. `apm install` no la ejecuta: la lanza la persona.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`. La lanzas con `/docs-review` (en Codex, `$docs-review`). Requiere Node 24 o superior. `apm install` no la ejecuta: la lanza la persona.
 
 #### Especificación de Argumentos
 

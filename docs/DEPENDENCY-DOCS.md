@@ -13,4 +13,6 @@ Dos canales dan a los agentes la documentación de la versión que usa tu proyec
 
 Solo hay un canal activo: `/setup-docs-rag` quita Context7 de la config de usuario y su regla del proyecto, y `/setup-context7` quita `docs-rag` de la config del proyecto. `apm install` y `apm update` no tocan esta elección.
 
+Antes de cerrar, `code-developer` compara las dependencias directas sugeridas con el estado del canal activo. Context7 usa las librerías de su bloque gestionado en `AGENTS.md` o `CLAUDE.md`; el RAG usa los paquetes de `.docs-rag/inventory.json`, incluidos los que ya se revisaron pero quedaron sin documentación. Si falta alguna, el agente muestra un solo aviso con `/setup-context7` o `/setup-docs-rag`. La comprobación no escribe archivos, no cambia de canal y no reindexa: la actualización la inicia la persona.
+
 > **Nota:** Context7 se registra en la config de usuario, así que pasar un proyecto al RAG local deja sin Context7 a los demás proyectos del ordenador hasta que repitas `/setup-context7`.

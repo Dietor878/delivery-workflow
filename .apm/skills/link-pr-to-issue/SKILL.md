@@ -1,6 +1,6 @@
 ---
 name: link-pr-to-issue
-description: "Deja Closes #N en el cuerpo de la pull request y la enlaza con la issue en Development. Úsala desde el orquestador delivery-workflow después de la skill manage-pr."
+description: "Deja `Closes #N` en la PR y la enlaza con la issue en Development. La usa el orquestador después de `manage-pr`."
 ---
 
 ### Herramienta: LINK_PR_TO_ISSUE
@@ -12,7 +12,7 @@ description: "Deja Closes #N en el cuerpo de la pull request y la enlaza con la 
 - **Cuerpo**: Léelo con `gh.sh pr view M --json body --jq .body`, escribe el cuerpo corregido en un fichero temporal y guárdalo con `gh.sh pr edit M --body-file FICHERO`.
 - **Development**: `gh.sh api graphql`.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/link-pr-to-issue`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### En GitLab
 

@@ -1,6 +1,6 @@
 ---
 name: manage-pr
-description: "Abre la pull request de la rama de trabajo contra la rama base, en draft salvo en simple mode, asignada a la cuenta del token y con la etiqueta del tipo, en una sola llamada. La lanza el orquestador delivery-workflow."
+description: "Abre la PR de la rama contra la base, en draft salvo simple mode, con etiqueta y autores. La usa el orquestador al dejar la tarea escrita."
 ---
 
 ### Herramienta: MANAGE_PR
@@ -8,7 +8,7 @@ description: "Abre la pull request de la rama de trabajo contra la rama base, en
 - **Descripción**: Úsala desde el orquestador para abrir la pull request contra la rama base, directamente en draft (sin draft en simple mode), asignada a la cuenta del token y con la etiqueta del tipo, en una misma invocación. Para enlazar la issue, usa `link-pr-to-issue`.
 - **Comando de Terminal**: `bash "<carpeta de esta skill>/scripts/manage-pr.sh" "[RAMA]" "[TITULO]" "[CUERPO]" "[TIPO]" "[BASE]" [--simple-mode]`
 
-El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/manage-pr`; en Claude Code, `${CLAUDE_SKILL_DIR}`. En GitHub requiere GitHub CLI y el `FORGE_TOKEN` del `.env` del proyecto: la cuenta del token será el autor de la PR y `--assignee "@me"` la persona asignada. El script usa el token del `.env`, no la sesión de `gh`.
+El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`. En GitHub requiere GitHub CLI y el `FORGE_TOKEN` del `.env` del proyecto: la cuenta del token será el autor de la PR y `--assignee "@me"` la persona asignada. El script usa el token del `.env`, no la sesión de `gh`.
 
 En GitLab el comando es el mismo y abre un merge request, en draft por el prefijo `Draft:` del título, con `curl` y el `FORGE_TOKEN` del `.env`. Una línea del cuerpo que empiece por un comando de GitLab, como `/close`, se rechaza, también dentro de un bloque de código, porque GitLab la ejecutaría: pon un espacio delante de la barra.
 

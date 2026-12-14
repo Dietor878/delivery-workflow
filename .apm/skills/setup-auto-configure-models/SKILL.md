@@ -1,6 +1,6 @@
 ---
 name: setup-auto-configure-models
-description: "Activa en el apm.yml del proyecto scripts lifecycle de APM que, tras apm install o apm update, ejecutan configure-models apply. Opt-in: la persona ejecuta apm lifecycle trust en su máquina. Úsala después del primer /configure-models si no quieres repetirlo a mano."
+description: "Activa en `apm.yml` los scripts lifecycle que ejecutan `configure-models` tras `apm install` o `apm update`. Úsala después del primer `/configure-models` para no repetirlo a mano."
 ---
 
 ### Herramienta: SETUP_AUTO_CONFIGURE_MODELS
@@ -8,7 +8,7 @@ description: "Activa en el apm.yml del proyecto scripts lifecycle de APM que, tr
 - **Descripción**: Escribe en el `apm.yml` del proyecto entradas `lifecycle.post-install` y `lifecycle.post-update` que llaman a `post-apm-apply.mjs` del paquete. Tras `apm lifecycle trust`, APM ejecuta ese script al instalar o actualizar dependencias y restaura modelos (y quita `skills:` en opencode). La persona debe confiar el bloque con `apm lifecycle trust`.
 - **Comando de Terminal**: `node "<carpeta de esta skill>/scripts/setup-auto-configure-models.mjs" ORDEN [OPCIONES]`, desde la raíz del repositorio git.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/setup-auto-configure-models`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### Especificación de Argumentos
 
@@ -20,7 +20,7 @@ La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor
 
 #### Flujo
 
-1. Comprueba que el paquete está instalado (`post-apm-apply.mjs` en `.agents/skills/configure-models/scripts/` o en `.claude/skills/...`).
+1. Comprueba que el paquete está instalado (`post-apm-apply.mjs` en `<carpeta de la skill configure-models>/scripts/`).
 2. Si la persona aún no configuró modelos, di que ejecute antes `/configure-models` una vez para guardar elecciones; el lifecycle solo restaura lo guardado o aplica propuesta con `apply`.
 3. Lanza `detect` y muestra el estado de `post-install` y `post-update`.
 4. Pregunta si activa la automatización. Con su sí, lanza `apply`.

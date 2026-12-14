@@ -1,6 +1,6 @@
 ---
 name: setup-langfuse
-description: "Activa de forma opcional el monitoreo local con Langfuse en este proyecto: levanta Langfuse v4 en Docker solo en localhost, registra el hook o el plugin de telemetría de la herramienta que se le indica con --tool (opencode, Claude Code, Cursor o Codex), y deja las claves LANGFUSE_* en el .env. Úsala cuando la persona quiera trazas privadas del ciclo de agentes; sin ella, apm install no añade nada de Langfuse."
+description: "Activa el monitoreo local con Langfuse (Docker en localhost, telemetría y claves en `.env`), opcional y con `--tool`. Úsala cuando la persona quiera trazas privadas del ciclo; sin ella, `apm install` no añade nada."
 ---
 
 ### Herramienta: SETUP_LANGFUSE
@@ -14,7 +14,7 @@ description: "Activa de forma opcional el monitoreo local con Langfuse en este p
   Sin lanzar esta skill, el paquete no cambia de comportamiento. Activar el monitoreo implica Docker. La matriz de capacidades por herramienta está en `assets/telemetry-capability-matrix.json`.
 - **Comando de Terminal**: `node "<carpeta de esta skill>/scripts/setup-langfuse.mjs" ORDEN --tool HERRAMIENTA [OPCIONES]`, desde la raíz del repositorio.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/setup-langfuse`; en Claude Code, `${CLAUDE_SKILL_DIR}`. Requiere Node 24+ y Docker para `apply` (salvo pruebas con `--skip-docker`).
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`. Requiere Node 24+ y Docker para `apply` (salvo pruebas con `--skip-docker`).
 
 #### Especificación de Argumentos
 

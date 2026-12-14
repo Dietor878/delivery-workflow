@@ -1,5 +1,7 @@
-# Comprueba cada pull request a staging con los tests del paquete: los tests de Node
-# (tests/*.mjs y los de los avisos de Discord) y los de los scripts (tests/scripts.test.sh).
+# Comprueba cada pull request a staging con los tests del paquete, los mismos que docs/MAINTENANCE.md:
+# los de Node (tests/*.mjs y los de los avisos de Discord), los de los scripts (tests/scripts.test.sh),
+# los de Python de docs_rag y la auditoría de APM (tests/apm-audit.test.sh).
+# La versión de apm se fija aquí, en APM_VERSION: súbela cuando cambies la que usas en local.
 # La comprobación que resume el resultado es «Code: check / ci»: falla si los tests fallan.
 name: "Code: check"
 
@@ -31,12 +33,30 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install apm
+        env:
+          APM_VERSION: v0.40.0
+        run: |
+          curl -sSL https://aka.ms/apm-unix | sh -s -- "@${APM_VERSION}"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: node --test tests/*.mjs tests/discord-pr-notifications/*.test.mjs
       - run: bash tests/scripts.test.sh
+      - run: uv run --no-project --python 3.15 --with pytest --with markdownify --with beautifulsoup4 --with docutils python -m pytest -p no:cacheprovider tests/docs_rag
+      - run: bash tests/apm-audit.test.sh
+
+  # Prueba Git Bash y rutas con espacios en el runner de Windows.
+  windows-worktree:
+    if: github.event.pull_request.draft == false
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - shell: bash
+        run: bash tests/windows-worktree-smoke.test.sh
 
   # El resumen del resultado: falla si algún job falló o se canceló.
   ci:
-    needs: [tests]
+    needs: [tests, windows-worktree]
     if: always()
     runs-on: ubuntu-latest
     steps:

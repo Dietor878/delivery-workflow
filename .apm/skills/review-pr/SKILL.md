@@ -1,17 +1,17 @@
 ---
 name: review-pr
-description: "Revisa una pull request o un merge request cuando la persona lo pide con /review-pr: con un check fallido explica cómo repararlo y ofrece rechazarla si la persona lo pide; con los checks en verde la revisan dos agentes con modelos distintos, un tercero decide el resultado y se explica cada fallo como a una persona junior para decidir qué cambiar. Úsala solo si la persona pide revisar el contenido de una pull request. Para pedir revisión a otras personas está assign-reviewers."
+description: "Revisión de una PR o MR a petición de la persona: comprueba los checks, revisan dos agentes con modelos distintos y un tercero decide. Úsala solo para revisar el contenido de una pull request; para pedir revisión a personas está assign-reviewers."
 ---
 
 ### Herramienta: REVIEW_PR
 
 - **Descripción**: Revisión de una pull request que lanza la persona, sobre la suya o sobre la de otra. Primero miran los checks; después revisan dos agentes con modelos distintos, un tercero decide el resultado y esta skill lo explica y conversa hasta que la persona decide.
-- **Cómo se lanza**: `/review-pr [N o dirección]`. En Codex, `$review-pr`. En opencode 2.x, «usa la skill review-pr».
+- **Cómo se lanza**: prefijos en `delivery-workflow/references/tool-paths.md` (p. ej. `/review-pr [N o dirección]`).
 - **Comando de Terminal**: `node "<carpeta de esta skill>/scripts/review-pr.mjs" ORDEN ...`, desde la raíz del repositorio git.
 - **Forge**: GitHub o GitLab, según el proyecto. El script elige el camino. En GitLab, la pull request es el merge request y los checks son los jobs de su pipeline. Los forks de GitLab no se admiten.
 - **Cuenta**: Lo que va por la API del forge se lee y se publica con el token del `.env` del proyecto, a nombre de esa cuenta. El `git fetch` de `diff` usa tus credenciales de git.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/review-pr`; en Claude Code, `${CLAUDE_SKILL_DIR}`. Requiere Node 24+. En GitHub, además `gh`; en GitLab, `curl`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`. Requiere Node 24+. En GitHub, además `gh`; en GitLab, `curl`.
 
 #### Especificación de Argumentos
 
@@ -64,7 +64,7 @@ En todas las órdenes, `N` es el número o la dirección, entre comillas.
    - Si `missing` trae agentes, o el comando dice que no hay carpeta de agentes, pide `apm install` y para.
    - Con `distinct: false`, di el motivo de `reason`, recomienda `/configure-models` y pregunta si revisas con un solo modelo. Sin un sí, para. Con el sí, lanza solo `pr-reviewer` y no lances `pr-judge`: su reporte es el resultado.
 2. **Preparar el encargo.** Lanza `diff N --sha COMMIT --files` con el commit de `status`, que es el de los checks leídos. Con código 3 alguien subió cambios: dilo y vuelve al paso 1 del flujo, sin lanzar los agentes. El encargo lleva el número, `Commit:`, `Base:`, las issues de `status`, el título, la descripción, la lista de ficheros y el idioma del chat, para el reporte. No lleva el chat.
-3. **Preparar la carpeta de reportes.** Crea `review-pr-<N>-<commit>` dentro de la carpeta temporal del sistema, fuera del repositorio, con el número de la pull request y el commit de `status`. Borra de ella `pr-reviewer.md`, `pr-second-reviewer.md` y `pr-judge.md` si quedan de un intento anterior, para que un fichero viejo no pase por reporte nuevo. Cada agente recibe en su encargo la línea `Reporte: <carpeta>/<agente>.md`, con su propio nombre.
+3. **Preparar la carpeta de reportes.** Ejecuta `node "<carpeta de la skill review-pr>/scripts/create-report-dir.mjs" N COMMIT` con el número de la pull request y el commit de `status`. La orden crea una carpeta `review-pr-<N>-<commit>-<único>` dentro de la carpeta temporal del sistema, fuera del repositorio. Usa esa ruta solo para esta ejecución y no borres reportes de otra carpeta. Cada agente recibe en su encargo la línea `Reporte: <carpeta>/<agente>.md`, con su propio nombre.
 4. **Revisar.** Lanza un `pr-reviewer` y un `pr-second-reviewer` nuevos con el mismo encargo y su `Reporte:`, a la vez si la herramienta lo permite. Ninguno recibe nada del otro. Si la herramienta los lanza en segundo plano (opencode 2), termina el turno y espera el aviso. Cada uno devuelve al chat como mucho 5 líneas: la ruta, cuántos problemas hay de cada importancia y los ficheros sin revisar.
 5. **Decidir.** Con los dos revisores terminados, lanza un `pr-judge` nuevo con el encargo, su `Reporte:` y las rutas de los revisores en las líneas `Reporte pr-reviewer:` y `Reporte pr-second-reviewer:`. No copies los reportes al encargo. Si un revisor devolvió su reporte completo en el chat porque no pudo escribir el fichero, ese reporte va entero en el encargo, sin resumirlo, en lugar de su ruta. `pr-judge` devuelve la tabla de [Cómo se presenta](#cómo-se-presenta), cuántos problemas descartó y los ficheros sin revisar; si no pudo escribir su fichero, devuelve el resultado completo en el chat y se usa ese.
 6. **Si un agente falla**, no devuelve su resumen, o su fichero falta o está vacío y no devolvió el reporte completo en el chat, dilo y pregunta si lo repites. No presentes como completa una revisión a medias ni revises tú en su lugar.

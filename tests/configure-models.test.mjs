@@ -373,20 +373,20 @@ test("sin carpeta de agentes apply explica qué hacer", async () => {
 
 test("status: sin configurar, configurado y desincronizado", async () => {
   const root = project();
-  assert.match(statusLine({ profiles, root }), /^sin configurar/);
+  assert.match(statusLine({ profiles, env: {}, root }), /^sin configurar/);
   await exec(root, ["apply"]);
-  assert.match(statusLine({ profiles, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
   copyFileSync(join(AGENTS, "concept-tester.agent.md"), join(root, ".cursor", "agents", "concept-tester.md"));
-  assert.match(statusLine({ profiles, root }), new RegExp(`^desincronizado \\(cursor ${AGENT_COUNT - 1}/${AGENT_COUNT}[;)]`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^desincronizado \\(cursor ${AGENT_COUNT - 1}/${AGENT_COUNT}[;)]`));
   await exec(root, ["apply"]);
-  assert.match(statusLine({ profiles, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
 });
 
 test("status no falla sin repo, sin carpeta de agentes ni fichero de elecciones", () => {
   const sinGit = mkdtempSync(join(tmpdir(), "cm-sg-"));
-  assert.match(statusLine({ profiles, root: sinGit }), /^sin configurar/);
+  assert.match(statusLine({ profiles, env: {}, root: sinGit }), /no hay carpeta de agentes de opencode/);
   mkdirSync(join(sinGit, ".cursor", "agents"), { recursive: true });
-  assert.match(statusLine({ profiles, root: sinGit }), /no es un repositorio git/);
+  assert.match(statusLine({ profiles, env: {}, root: sinGit }), /no es un repositorio git/);
 });
 
 test("detect por la CLI devuelve la propuesta en JSON", async () => {
@@ -593,7 +593,12 @@ test("con las tres herramientas, apply y status las cubren a todas", async () =>
   assert.deepEqual(toolsPresent(profiles, root), ["cursor", "claude", "codex"]);
   const results = await exec(root, ["apply"], allRuns);
   assert.deepEqual(results.map((r) => r.tool), ["cursor", "claude", "codex"]);
-  assert.match(statusLine({ profiles, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}, claude ${AGENT_COUNT}/${AGENT_COUNT}, codex ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
+  for (const tool of ["cursor", "claude", "codex"]) {
+    assert.match(
+      statusLine({ profiles, env: {}, root, tool }),
+      new RegExp(`^configurado \\(${tool} ${AGENT_COUNT}/${AGENT_COUNT}[;)]`),
+    );
+  }
   const only = await exec(root, ["apply", "--target", "claude"], allRuns);
   assert.equal(only.length, 1);
   await assert.rejects(exec(project(), ["apply", "--target", "codex"], allRuns), /codex/);
@@ -621,7 +626,7 @@ test("mini no coincide con gemini: un Gemini Pro no cae en el nivel ligero", () 
 test("status: si ningún agente lleva modelo no dice «configurado» a secas", async () => {
   const root = project();
   await exec(root, ["apply", "--set", "code-developer=inherit"], fake({}));
-  assert.match(statusLine({ profiles, root }), new RegExp(`^configurado, pero ningún agente lleva modelo \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}\\)`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^configurado, pero ningún agente lleva modelo \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}\\)`));
 });
 
 test("Claude: la nota enseña el plan y cómo cambiar un alias", async () => {
@@ -697,7 +702,7 @@ test("--set x=inherit sí se guarda y se respeta", async () => {
 test("tras un primer apply fallido no queda nada guardado: status dice sin configurar y detect no dice «guardado»", async () => {
   const root = projectFor("codex");
   await exec(root, ["apply"], codexDown);
-  assert.match(statusLine({ profiles, root }), /^sin configurar/);
+  assert.match(statusLine({ profiles, env: {}, root }), /^sin configurar/);
   const [d] = JSON.parse(await run(["detect", "--root", root], { run: codexDown }));
   assert.equal(d.saved, false);
 });
@@ -705,7 +710,7 @@ test("tras un primer apply fallido no queda nada guardado: status dice sin confi
 test("status con solo algunos agentes guardados no se rompe", async () => {
   const root = projectFor("codex");
   await exec(root, ["apply", "--set", "concept-tester=gpt-5.1-codex-mini"], codexDown);
-  assert.match(statusLine({ profiles, root }), /^desincronizado|^configurado/);
+  assert.match(statusLine({ profiles, env: {}, root }), /^desincronizado|^configurado/);
 });
 
 test("un modelo escrito a mano que no está en la lista se mantiene en el siguiente apply", async () => {
@@ -764,7 +769,7 @@ test("sin cursor-agent, apply con --models escribe todos los agentes y lo guarda
   assert.equal(r.agents.length, AGENT_COUNT);
   assert.ok(r.agents.every((a) => a.model !== null && a.result === "cambiado"));
   assert.equal(getModelMd(snapshot(root)["code-developer.md"]), "claude-sonnet-5-5-high");
-  assert.match(statusLine({ profiles, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
 });
 
 test("--models con --set fuera de la lista avisa; sin --models nada cambia", async () => {
@@ -905,7 +910,7 @@ test("sin base declarada no se aplica ningún modelo y detect y notes dicen qué
   const [r] = await exec(root, ["apply"]);
   assert.ok(r.agents.every((a) => a.model === null));
   assert.ok(r.notes.some((n) => n.includes("no se aplica ningún modelo suyo")));
-  assert.match(statusLine({ profiles, root }), /^configurado, pero ningún agente lleva modelo .*sin base de transferencia \(RGPD cap\. V\)/);
+  assert.match(statusLine({ profiles, env: {}, root }), /^configurado, pero ningún agente lleva modelo .*sin base de transferencia \(RGPD cap\. V\)/);
 });
 
 test("--set de un proveedor sin base falla y dice cómo declararla", async () => {
@@ -982,17 +987,17 @@ test("status avisa de los proveedores sin base y deja de avisar al declararla", 
   const root = fresh();
   const vendor = profiles.tools.cursor.vendor.replace(/[()]/g, "\\$&");
   await exec(root, ["apply"]);
-  assert.match(statusLine({ profiles, root }), new RegExp(`sin base de transferencia \\(RGPD cap\\. V\\): ${vendor}`));
+  assert.match(statusLine({ profiles, env: {}, root }), new RegExp(`sin base de transferencia \\(RGPD cap\\. V\\): ${vendor}`));
   await exec(root, ["apply", "--basis", "adecuacion", "--source", "https://example.invalid/dpf"]);
-  assert.ok(!statusLine({ profiles, root }).includes("sin base de transferencia"));
+  assert.ok(!statusLine({ profiles, env: {}, root }).includes("sin base de transferencia"));
   await exec(root, ["apply", "--basis", "ninguna"]);
-  assert.match(statusLine({ profiles, root }), /sin base de transferencia/);
+  assert.match(statusLine({ profiles, env: {}, root }), /sin base de transferencia/);
 });
 
 test("status lista también un modelo de un proveedor sin base que alguien escribió a mano en el agente", async () => {
   const root = fresh();
   await exec(root, ["apply", "--basis", "eee", "--source", "https://example.invalid/dpa", "--set", "code-tester=composer-2.5"]);
-  assert.ok(!statusLine({ profiles, root }).includes("sin base de transferencia"));
+  assert.ok(!statusLine({ profiles, env: {}, root }).includes("sin base de transferencia"));
   assert.deepEqual(providersWithoutBasis({ profiles, root, tools: ["cursor"], transfers: {} }), [profiles.tools.cursor.vendor]);
 });
 
@@ -1115,4 +1120,116 @@ test("cambiar el esfuerzo de un nivel en el perfil cambia la propuesta sin tocar
   const [r] = JSON.parse(await run(["detect", "--root", root], { run: allRuns, profiles: changed }));
   assert.equal(r.proposal.find((p) => p.agent === "code-developer").effort, "low");
   assert.equal(r.proposal.find((p) => p.agent === "concept-developer").effort, "high");
+});
+
+// --- El modelo del orquestador (skill delivery-workflow) ---
+
+const orchestratorSkill = (root) => {
+  const dir = join(root, ".claude", "skills", "delivery-workflow");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "SKILL.md");
+  writeFileSync(file, `---\nname: delivery-workflow\ndescription: "Orquestador."\n---\n# Skill\nmodel: no es del frontmatter\n`);
+  return file;
+};
+
+test("el perfil de cada skill que orquesta tiene un nivel que existe y una explicación", () => {
+  for (const [skill, { tier, why, effort }] of Object.entries(profiles.skills)) {
+    assert.ok(profiles.tiers[tier], `${skill}: nivel ${tier}`);
+    assert.ok(why, `${skill}: sin explicación`);
+    if (effort) assert.ok(Object.values(profiles.efforts.levels).some((l) => l.level === effort), `${skill}: esfuerzo ${effort}`);
+    assert.ok(existsSync(new URL(`../.apm/skills/${skill}/SKILL.md`, import.meta.url)), `${skill}: no existe la skill`);
+  }
+});
+
+test("apply en Claude Code pone un modelo rápido y esfuerzo bajo al orquestador; reset lo quita", async () => {
+  const root = projectFor("claude");
+  const file = orchestratorSkill(root);
+  const original = readFileSync(file, "utf8");
+  const [r] = await exec(root, ["apply"], allRuns);
+  assert.deepEqual(r.skills.map(({ skill, model, effort, result }) => ({ skill, model, effort, result })), [
+    { skill: "delivery-workflow", model: "sonnet", effort: "low", result: "cambiado" },
+  ]);
+  const text = readFileSync(file, "utf8");
+  assert.equal(getModelMd(text), "sonnet");
+  assert.equal(getEffortMd(text), "low");
+  assert.ok(text.endsWith("# Skill\nmodel: no es del frontmatter\n"), "el cuerpo no cambia");
+  const [again] = await exec(root, ["apply"], allRuns);
+  assert.equal(again.skills[0].result, "igual");
+  const [reset] = await exec(root, ["reset"], allRuns);
+  assert.deepEqual(reset.skills, [{ skill: "delivery-workflow", result: "cambiado" }]);
+  assert.equal(readFileSync(file, "utf8"), original);
+});
+
+test("detect enseña el modelo y el esfuerzo propuestos para el orquestador", async () => {
+  const root = projectFor("claude");
+  orchestratorSkill(root);
+  const [d] = await exec(root, ["detect", "--target", "claude"], allRuns);
+  assert.deepEqual(d.skills.map(({ skill, model, effort }) => ({ skill, model, effort })), [{ skill: "delivery-workflow", model: "sonnet", effort: "low" }]);
+  assert.ok(d.skills[0].why);
+});
+
+test("si un agente hereda el modelo del chat, el orquestador no lleva modelo y la salida lo dice", async () => {
+  const root = projectFor("claude");
+  const file = orchestratorSkill(root);
+  await exec(root, ["apply"], allRuns);
+  const [r] = await exec(root, ["apply", "--target", "claude", "--set", "code-tester=inherit"], allRuns);
+  assert.equal(r.skills[0].model, null);
+  assert.equal(getModelMd(readFileSync(file, "utf8")), null);
+  assert.equal(getEffortMd(readFileSync(file, "utf8")), null);
+  assert.ok(r.notes.some((n) => n.includes("El orquestador sigue con el modelo del chat")));
+});
+
+test("sin modelos detectados el orquestador no lleva modelo y no se repite la nota", async () => {
+  const root = projectFor("claude");
+  const file = orchestratorSkill(root);
+  const [r] = await exec(root, ["apply"], fake({}));
+  assert.equal(getModelMd(readFileSync(file, "utf8")), null);
+  assert.ok(r.notes.some((n) => n.includes("Ningún agente lleva modelo")));
+  assert.ok(!r.notes.some((n) => n.includes("El orquestador sigue con el modelo del chat")));
+});
+
+test("las herramientas sin skillsDir proponen el modelo del orquestador para elegirlo en el chat, sin tocar la skill", async () => {
+  const root = projectFor("cursor");
+  const file = orchestratorSkill(root);
+  const before = readFileSync(file, "utf8");
+  const [d] = await exec(root, ["detect", "--target", "cursor"], allRuns);
+  assert.equal(d.skills[0].where, "chat");
+  assert.ok(d.skills[0].model, "hay propuesta");
+  assert.ok(d.notes.some((n) => n.includes("ese agente también lo usará")), "avisa del agente sin modelo");
+  assert.equal(d.skills[0].source, "propuesta");
+  const [r] = await exec(root, ["apply"], allRuns);
+  assert.equal(r.skills[0].result, "en el chat");
+  assert.equal(readFileSync(file, "utf8"), before);
+});
+
+test("la persona elige el modelo del orquestador con --set y apply sin argumentos lo repite", async () => {
+  const root = projectFor("claude");
+  const file = orchestratorSkill(root);
+  const [kept] = await exec(root, ["apply", "--target", "claude", "--set", "delivery-workflow=inherit"], allRuns);
+  assert.equal(kept.skills[0].model, null);
+  assert.equal(kept.skills[0].source, "manual");
+  assert.equal(getModelMd(readFileSync(file, "utf8")), null);
+  assert.ok(!kept.notes.some((n) => n.includes("El orquestador sigue con el modelo del chat")), "elegir heredar no es un aviso");
+  const [again] = await exec(root, ["apply"], allRuns);
+  assert.equal(again.skills[0].model, null, "lo guardado se repite tras apm install");
+  assert.equal(again.skills[0].source, "guardado");
+  const [other] = await exec(root, ["apply", "--target", "claude", "--set", "delivery-workflow=haiku"], allRuns);
+  assert.equal(getModelMd(readFileSync(file, "utf8")), "haiku");
+  assert.equal(other.skills[0].source, "manual");
+  const [d] = await exec(root, ["detect", "--target", "claude"], allRuns);
+  assert.deepEqual(d.skills.map(({ model, source }) => ({ model, source })), [{ model: "haiku", source: "guardado" }]);
+});
+
+test("detect marca el modelo del orquestador como propuesta mientras la persona no elige", async () => {
+  const root = projectFor("claude");
+  orchestratorSkill(root);
+  const [d] = await exec(root, ["detect", "--target", "claude"], allRuns);
+  assert.equal(d.skills[0].source, "propuesta");
+});
+
+test("configure-models enseña el orquestador en la tabla y pregunta antes de fijarlo", () => {
+  const skill = readFileSync(new URL("../.apm/skills/configure-models/SKILL.md", import.meta.url).pathname, "utf8");
+  assert.match(skill, /añade una última fila «orquestador»/);
+  assert.match(skill, /nombre del agente o «orquestador» para cambiarlo/);
+  assert.match(skill, /--set delivery-workflow=MODELO` o `=inherit`/);
 });

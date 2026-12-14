@@ -1,6 +1,6 @@
 ---
 name: pull-changes
-description: "Adelanta la rama base local a su remoto con un fast-forward, sin cambiar de rama; con --simple, además cambia a staging. Úsala al empezar la tarea."
+description: "Adelanta la rama base local a su remoto con fast-forward; con `--simple`, además cambia a `staging`. Úsala al empezar la tarea."
 ---
 
 ### Herramienta: PULL_CHANGES
@@ -8,7 +8,7 @@ description: "Adelanta la rama base local a su remoto con un fast-forward, sin c
 - **Descripción**: Úsala para adelantar la rama base con un fast-forward desde `origin`. El orquestador la actualiza siempre, esté en la rama que esté. Si la rama base necesita un merge o un rebase, la integración la decide la persona.
 - **Comando de Terminal**: `bash "<carpeta de esta skill>/scripts/pull-changes.sh" [--simple]`
 
-El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/pull-changes`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+El comando se lanza desde la raíz del repositorio git. La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### Especificación de Argumentos
 

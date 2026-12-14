@@ -1,14 +1,14 @@
 ---
 name: configure-models
-description: "Elige el modelo de IA de cada agente del paquete según la suscripción de la persona y lo escribe en los archivos de los agentes. Úsala tras apm install o apm update, o cuando la persona quiera cambiar el modelo de un agente."
+description: "Elige el modelo de cada agente según la suscripción y lo escribe en sus ficheros. Úsala tras `apm install` o `apm update`, o al cambiar el modelo de un agente."
 ---
 
 ### Herramienta: CONFIGURE_MODELS
 
-- **Descripción**: Úsala para elegir, con la persona, el modelo de cada agente (`concept-developer`, `code-developer`, …). Sin esta configuración los agentes usan el modelo del chat y nada falla. Funciona con opencode, Cursor, Claude Code y Codex. En opencode, además, quita el campo `skills:` de los agentes del paquete.
+- **Descripción**: Úsala para elegir, con la persona, el modelo de cada agente (`concept-developer`, `code-developer`, …). Sin esta configuración los agentes usan el modelo del chat y nada falla. Funciona en la herramienta donde instalaste el paquete con APM. En opencode, además, quita el campo `skills:` de los agentes del paquete.
 - **Comando de Terminal**: `node "<carpeta de esta skill>/scripts/configure-models.mjs" ORDEN [OPCIONES]`, desde la raíz del repositorio git.
 
-La carpeta de esta skill es la que contiene este `SKILL.md`: en opencode, Cursor y Codex, `.agents/skills/configure-models`; en Claude Code, `${CLAUDE_SKILL_DIR}`.
+La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramienta: `delivery-workflow/references/tool-paths.md`.
 
 #### Especificación de Argumentos
 
@@ -73,10 +73,10 @@ Un modelo grande con el esfuerzo más alto es el más lento y el que más tokens
 - **Con `--yes`**: Lanza `detect` y después `apply --yes` sin `--set`, sin preguntar nada. Muestra la tabla final. Si opencode tiene varios proveedores y ninguno guardado, sus agentes heredan el modelo del chat: dilo con las `notes`. Si falta la base de transferencia del proveedor, dilo también y no la inventes.
 - **Sin `--yes`**:
   1. Lanza `detect`. Si falla porque no hay carpeta de agentes, dile a la persona que ejecute `apm install`. Si opencode trae varios `providers` y `provider` es `null`, pregunta cuál usa y repite `detect` con `--provider`. Si `transfer.record` es `null`, resuelve antes la base del proveedor (sección «Base de transferencia del proveedor»).
-  2. Muestra una tabla por herramienta con las columnas agente, modelo (`heredar` si es `null`), esfuerzo (`—` si es `null`) y motivo (el del nivel y, si hay esfuerzo, el suyo). Debajo, las `notes`. Si la detección es `unknown`, di el motivo, que ningún agente tiene modelo propuesto y que la persona puede escribir uno a mano.
-  3. Pregunta **una vez**: «¿Los aceptas? [Enter = sí | nombre del agente para cambiarlo]». Si hay `saved`, di que son los modelos guardados.
-  4. Si responde con el nombre de un agente, pregunta su modelo. Enséñale los de la lista detectada y acepta cualquier otro escrito a mano; Enter = `inherit`. Repite la pregunta hasta que acepte.
-  5. Lanza `apply` con un `--set` por cada cambio. Si hay varias herramientas, un `apply --target T` por cada una, con solo sus cambios, y las que no cambian con un `apply` sin `--set`. Muestra la tabla final con lo que devuelve el script.
+  2. Muestra una tabla por herramienta con las columnas agente, modelo (`heredar` si es `null`), esfuerzo (`—` si es `null`) y motivo (el del nivel y, si hay esfuerzo, el suyo). Si la salida trae `skills`, añade una última fila «orquestador» con su modelo, esfuerzo y motivo: es el modelo del chat de `/delivery-workflow`. Con `where: "chat"` la herramienta no lo acepta en un fichero: di que es una recomendación y que la persona lo elige en el chat. Debajo, las `notes`. Si la detección es `unknown`, di el motivo, que ningún agente tiene modelo propuesto y que la persona puede escribir uno a mano.
+  3. Pregunta **una vez**: «¿Los aceptas? [Enter = sí | nombre del agente o «orquestador» para cambiarlo]». Si hay `saved`, di que son los modelos guardados.
+  4. Si responde con el nombre de un agente, pregunta su modelo. Enséñale los de la lista detectada y acepta cualquier otro escrito a mano; Enter = `inherit`. Si responde «orquestador», igual: `inherit` deja el chat con el modelo que elija la persona. Repite la pregunta hasta que acepte.
+  5. Lanza `apply` con un `--set` por cada cambio; el del orquestador es `--set delivery-workflow=MODELO` o `=inherit`. Si hay varias herramientas, un `apply --target T` por cada una, con solo sus cambios, y las que no cambian con un `apply` sin `--set`. Muestra la tabla final con lo que devuelve el script.
 - **Si la detección es `unknown`** (por ejemplo, falta `cursor-agent`): no dejes todos los agentes en «heredar» ni calcules la propuesta a mano. Si tu propia sesión conoce los modelos que admite la herramienta para subagentes, pásalos con `--target T --models id1,id2,...` en `detect` y repite la misma lista en `apply`; la propuesta y las `notes` salen igual que con una lista leída. Usa solo ids que tu sesión liste de verdad; si no tienes una lista fiable, pídesela a la persona o déjalos heredar. Los modelos salen de una lista real.
 - **Un modelo escrito a mano**: Avisa de que si la herramienta no lo reconoce, Cursor usará el modelo del chat sin decir nada, y Claude Code y opencode darán un error al llamar al agente. El script ya añade este aviso en `notes` si el modelo no está en la lista.
 - **Después de `apm install` o `apm update`**: Instalar borra las líneas `model`. Si ya hay elecciones guardadas, `apply` sin argumentos las vuelve a poner sin preguntar nada. Dilo así a la persona. Para automatizarlo en el `apm.yml` del proyecto, remite a `/setup-auto-configure-models`.

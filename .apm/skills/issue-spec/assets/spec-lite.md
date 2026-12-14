@@ -46,6 +46,8 @@
 
 ### Fase 3: Verificación
 
+<!-- `concept-tester` si el cambio solo toca ficheros .md que ningún test nombra: comprueba la documentación contra los escenarios. -->
+
 - [ ] **TASK-02:** Escribir o ejecutar el test del plan y la suite
   - **Agente:** `code-tester`
 
