@@ -46,6 +46,6 @@ La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramien
   4. Muestra el borrador del JSON (`draft.body`) y la lista `similarIssues`. Si hay parecidas, ofrece reutilizar o comentar en una existente antes de abrir otra.
   5. Si `truncated` es true, avisa del recorte por límite de URL (~8KB) y pide completar el formulario en el navegador.
   6. Si el script ya abrió el navegador (`opened`), no lo vuelvas a abrir a mano salvo que falle.
-- **CB-07**: Si Phoenix no está arriba o falta `PHOENIX_COLLECTOR_ENDPOINT`, comunica el error del script y para. No inventes el borrador.
+- **Sin Phoenix**: Si Phoenix no está arriba o falta `PHOENIX_COLLECTOR_ENDPOINT`, comunica el error del script y para. No inventes el borrador.
 - **Secretos**: el borrador ya va enmascarado; no pegues tokens ni el `.env` en el chat ni en la issue.
 - **Procesamiento de respuestas**: El script escribe JSON por stdout, claves en inglés, textos para la persona en español. Si el código de salida no es 0, lee el error y comunícalo.

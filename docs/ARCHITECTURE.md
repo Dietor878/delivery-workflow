@@ -71,16 +71,16 @@ Ruta: `.apm/`. Skills, agentes y sus scripts, que `apm install` copia a la herra
 | Platform | Node 24+, `gh`, APM | |
 | Raíz de composición | `apm.yml` | Manifiesto del paquete. |
 | Pruebas | `tests/*.mjs`, `tests/scripts.test.sh`, `tests/docs_rag/` | |
-| Servicios (Langfuse) | `.apm/skills/setup-langfuse/scripts/setup-langfuse.mjs`, `.apm/skills/setup-langfuse/scripts/eval.mjs` | `detect` / `apply` / `reset` y evaluación local: datasets, juez Ollama y experimentos. Ligera. |
-| Servicios (telemetría) | `.apm/skills/setup-langfuse/scripts/telemetry/**/*.mjs` | Envío OTLP, enmascarado, cola local, estado de sesión, correlación (una traza por sesión del orquestador, un span por subagente) y parseo del encargo. Ligera. |
-| Servicios (feedback) | `.apm/skills/report-feedback/scripts/*.mjs`, `.apm/skills/report-feedback/scripts/*.sh` | Borrador desde trazas, dedupe y apertura de `issues/new`. Ligera. |
-| Shared (Langfuse) | `.apm/skills/setup-langfuse/assets/`, `.apm/skills/report-feedback/` | Compose de Langfuse v4, matriz de capacidades, diseño de adaptadores y plugin OpenCode. La plantilla y la etiqueta de feedback viven en `.github/ISSUE_TEMPLATE/`. |
+| Servicios (Phoenix) | `.apm/skills/setup-phoenix/scripts/setup-phoenix.mjs`, `.apm/skills/setup-phoenix/scripts/eval.mjs` | `detect` / `apply` / `reset` y evaluación: datasets, juez configurable y experimentos en Phoenix. Ligera. |
+| Servicios (telemetría) | `.apm/skills/setup-phoenix/scripts/telemetry/**/*.mjs` | Envío OTLP protobuf, enmascarado, cola local, estado de sesión, correlación (una traza por sesión del orquestador, un span por subagente) y parseo del encargo. Ligera. |
+| Servicios (feedback) | `.apm/skills/report-feedback/scripts/*.mjs`, `.apm/skills/report-feedback/scripts/*.sh` | Borrador desde los spans de Phoenix, dedupe y apertura de `issues/new`. Ligera. |
+| Shared (Phoenix) | `.apm/skills/setup-phoenix/assets/`, `.apm/skills/report-feedback/` | Compose de Phoenix, matriz de capacidades, diseño de adaptadores y plugin OpenCode. La plantilla y la etiqueta de feedback viven en `.github/ISSUE_TEMPLATE/`. |
 
 ### Módulos
 
 - Cómo se reconoce un módulo: una skill (carpeta con `SKILL.md`) o un agente (`.agent.md`).
 - API pública: el nombre de la skill o del agente y la CLI de su script.
-- Los módulos del monitoreo local son `setup-langfuse` (`detect` / `apply` / `reset` con `--drop-data`; `eval.mjs` con `upsert-dataset` / `add-item` / `run`) y `report-feedback` (`draft` / `ensure-label`). `apply` instala además un plugin TypeScript en `.opencode/plugins/delivery-workflow-langfuse/`; no es una skill. Sus reglas viven en los scripts, sin capa de dominio extraída.
+- Los módulos del monitoreo local son `setup-phoenix` (`detect` / `apply` / `reset` con `--drop-data`; `eval.mjs` con `upsert-dataset` / `add-item` / `run`) y `report-feedback` (`draft` / `ensure-label`). `apply` instala además un plugin TypeScript en `.opencode/plugins/delivery-workflow-phoenix/`; no es una skill. Sus reglas viven en los scripts, sin capa de dominio extraída.
 - Las skills `setup-sandbox` y `expand-sandbox` viven en `.apm/skills/`, con script en Servicios (`detect` / `apply`; expand admite alias `diagnose` / `allow`). Escriben el sandbox preestablecido en la copia (`.claude/settings.local.json`, `.cursor/sandbox.json`, `.codex/config.toml` y `opencode.json`, este último con reglas de permiso). Ligera.
 
 ### Framework
@@ -89,7 +89,7 @@ Ruta: `.apm/`. Skills, agentes y sus scripts, que `apm install` copia a la herra
 | --- | --- | --- |
 | `.apm/skills/*/SKILL.md` | Presentación | Frontmatter YAML y prosa; el script no pregunta. |
 | `.apm/agents/*.agent.md` | Presentación | Frontmatter del agente. |
-| `.apm/skills/setup-langfuse/assets/opencode-plugin/index.ts` | Integración | Plantilla del plugin que `apply` copia a `.opencode/plugins/delivery-workflow-langfuse/`; API V2 `Plugin.define`. |
+| `.apm/skills/setup-phoenix/assets/opencode-plugin/index.ts` | Integración | Plantilla del plugin que `apply` copia a `.opencode/plugins/delivery-workflow-phoenix/`; API V2 `Plugin.define`. |
 | `apm.yml` | Manifiesto | Versión, destinos y MCP. |
 
 ### Intensidad y organización

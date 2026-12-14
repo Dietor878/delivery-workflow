@@ -57,7 +57,7 @@ Tras instalar, mejora el resultado:
 | `/setup-constitution` | [docs/PROJECT-CONSTITUTION.md](docs/PROJECT-CONSTITUTION.md) |
 | `/setup-compliance` | [docs/COMPLIANCE.md](docs/COMPLIANCE.md) |
 | Coste de contexto | [docs/CONTEXT-COST.md](docs/CONTEXT-COST.md) |
-| `/setup-langfuse`, `/report-feedback` | [docs/LANGFUSE.md](docs/LANGFUSE.md) |
+| `/setup-phoenix`, `/report-feedback` | [docs/PHOENIX.md](docs/PHOENIX.md) |
 | Avisos de PR en Discord | [docs/DISCORD-PR-NOTIFICATIONS.md](docs/DISCORD-PR-NOTIFICATIONS.md) |
 
 En opencode 2.x, reinicia opencode después de `apm install` o de `/setup-docs-rag` para que cargue los MCP nuevos.
