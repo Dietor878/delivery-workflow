@@ -37,6 +37,7 @@ En los dos casos escribe la línea que hay que añadir al hook existente. Esa l�
 | `instalados` | Los dos hooks son del paquete o ya llaman al del paquete. |
 | `faltan` | Falta `commit-msg` o `pre-commit`. |
 | `otro gestor` | `core.hooksPath` o un hook propio, sin la línea de encadenado. No bloquea. |
+| `no se pudo comprobar` | Falta la skill `commit-changes`. No bloquea. |
 
 ## Límites
 

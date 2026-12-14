@@ -29,13 +29,13 @@ hook_body() {
 #!/bin/sh
 # delivery-workflow: git hook
 # Comprueba el mensaje con commit-changes/scripts/check-commit.sh de la skill instalada.
-# Los merges, fixup! y squash! no se comprueban, igual que en la CI.
+# Los merges no se comprueban, como en la CI. fixup! y squash! tampoco: se aplastan antes de la pull request.
 file=$1
 [ -n "$file" ] && [ -f "$file" ] || exit 0
 
 first=$(sed -e '/^#/d' -e '/^[[:space:]]*$/d' "$file" | sed -n 1p)
 case "$first" in
-  "fixup!"* | "squash!"* | "amend!"*) exit 0 ;;
+  "fixup!"* | "squash!"*) exit 0 ;;
 esac
 git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && exit 0
 
