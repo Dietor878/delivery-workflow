@@ -17,6 +17,35 @@ export class SetupConstitutionError extends Error {
 export const CONTEXT7_START = "<!-- delivery-workflow:context7 -->";
 export const CONTEXT7_END = "<!-- /delivery-workflow:context7 -->";
 
+// Un nombre de librería acaba en una regla de Markdown: nada de espacios, comillas ni acentos graves.
+const LIB_SHAPE = /^[@A-Za-z0-9][A-Za-z0-9._\-/@]*$/;
+
+export function parseLibs(value) {
+  const libs = [];
+  for (const raw of String(value ?? "").split(",")) {
+    const lib = raw.trim();
+    if (lib === "") continue;
+    if (!LIB_SHAPE.test(lib)) throw new SetupConstitutionError(`Librería no válida: «${lib}». Sin espacios ni comillas.`, 2);
+    if (!libs.includes(lib)) libs.push(lib);
+  }
+  return libs;
+}
+
+// El mismo bloque que escribía setup-context7. El de precedencia de docs-rag usa otros delimitadores.
+export function context7Block(libs) {
+  return [
+    CONTEXT7_START,
+    "## Context7",
+    "",
+    "Antes de escribir código o configuración con estas librerías, consulta su documentación actual con Context7 (use context7) y respeta la versión que usa el proyecto:",
+    "",
+    ...libs.map((l) => `- ${l}`),
+    "",
+    "Context7 envía el nombre de la librería y la pregunta a un servicio de terceros: no incluyas secretos, datos personales ni código privado en una consulta.",
+    CONTEXT7_END,
+  ].join("\n");
+}
+
 // --- Ficheros del proyecto (copiados de setup-compliance: la skill es autocontenida) ---
 
 // Sin git se recorren las carpetas hasta MAX_DEPTH niveles, sin ocultas ni de dependencias o build.
@@ -461,7 +490,7 @@ export function validateContent({ root, doc, body }) {
   return problems;
 }
 
-function writeClaude(root) {
+function writeClaude(root, libs = []) {
   const { file } = DOCS.claude;
   if (!existsSync(join(root, ".claude", "agents"))) return "omitido";
   const agents = readIfExists(join(root, "AGENTS.md"));
@@ -471,7 +500,8 @@ function writeClaude(root) {
   const path = join(root, file);
   const current = readIfExists(path);
   if (current === null) {
-    writeAtomic(root, path, "@AGENTS.md\n");
+    const tail = libs.length ? `\n${context7Block(libs)}\n` : "";
+    writeAtomic(root, path, `@AGENTS.md\n${tail}`);
     return "creado";
   }
   if (hasAgentsImport(current)) return "conservado";
@@ -480,17 +510,19 @@ function writeClaude(root) {
   return "actualizado";
 }
 
-export function writeDoc({ root, doc, body }) {
+export function writeDoc({ root, doc, body, libs = [] }) {
   if (!Object.hasOwn(DOCS, doc)) throw new SetupConstitutionError(`--doc tiene que ser uno de: ${Object.keys(DOCS).join(", ")}.`, 2);
   const { file } = DOCS[doc];
-  if (doc === "claude") return { doc, file, result: writeClaude(root) };
+  if (doc === "claude") return { doc, file, result: writeClaude(root, libs) };
   const path = join(root, file);
   const current = readIfExists(path);
   const parts = current === null ? null : stripContext7(current);
   if (current !== null && (doc === "constitution" || parts.rest.trim() !== "")) return { doc, file, result: "conservado" };
   const problems = validateContent({ root, doc, body });
   if (problems.length) throw new SetupConstitutionError(`${file} rechazado:\n${problems.map((p) => `- ${p}`).join("\n")}`, 2);
-  const text = parts?.block ? `${body.trimEnd()}\n\n${parts.block}\n` : withNewline(body);
+  // Un bloque que ya estaba se reengancha tal cual. --libs solo crea el bloque si el fichero no lo tenía.
+  const block = parts?.block ?? (doc === "agents" && libs.length ? context7Block(libs) : null);
+  const text = block ? `${body.trimEnd()}\n\n${block}\n` : withNewline(body);
   writeAtomic(root, path, text);
   return { doc, file, result: "creado" };
 }
@@ -502,15 +534,15 @@ export const USAGE = [
   "  detect                                          Estado de los ficheros, manifiestos, documentos y herramientas (JSON). No escribe nada.",
   "  write --doc constitution|agents --from FICHERO  Crea el documento si falta.",
   "  write --doc claude                              Crea CLAUDE.md con @AGENTS.md, o añade la línea, si Claude Code está instalado.",
-  "Opciones: --root RUTA",
+  "Opciones: --root RUTA   --libs a,b,c (con write de agents o claude, crea el bloque Context7 si el fichero no lo tenía)",
 ].join("\n");
 
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
-  const opts = { command, root: null, doc: null, from: null };
+  const opts = { command, root: null, doc: null, from: null, libs: null };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (a === "--root" || a === "--doc" || a === "--from") {
+    if (a === "--root" || a === "--doc" || a === "--from" || a === "--libs") {
       const value = rest[++i];
       if (value === undefined || value === "" || value.startsWith("--")) throw new SetupConstitutionError(`${a} necesita un valor.`, 2);
       opts[a.slice(2)] = value;
@@ -537,6 +569,7 @@ export function run(argv) {
   if (!opts.doc || !Object.hasOwn(DOCS, opts.doc)) {
     throw new SetupConstitutionError(`Falta --doc con uno de: ${Object.keys(DOCS).join(", ")}.`, 2);
   }
+  const libs = opts.libs === null ? [] : parseLibs(opts.libs);
   let body = "";
   if (opts.doc !== "claude") {
     if (!opts.from) throw new SetupConstitutionError("Falta --from con el fichero que trae el contenido.", 2);
@@ -544,7 +577,7 @@ export function run(argv) {
     if (text === null) throw new SetupConstitutionError(`No existe el fichero ${opts.from}.`, 2);
     body = text.replace(/\r/g, "");
   }
-  return JSON.stringify(writeDoc({ root, doc: opts.doc, body }), null, 2);
+  return JSON.stringify(writeDoc({ root, doc: opts.doc, body, libs }), null, 2);
 }
 
 if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {

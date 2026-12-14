@@ -127,7 +127,7 @@ La sucesión de rondas y cierres que convierte la spec en código comprobado. Lo
 _Evitar_: bucle, pipeline
 
 **Ciclo lite**:
-El ciclo de una tarea de cualquier tipo que toca como mucho tres ficheros nombrados en la issue, sin datos personales, dependencias nuevas ni decisiones de arquitectura: una spec corta que escribe el orquestador, una ronda y un test. Solo hace el cierre del bloque si `code-tester` anota documentación desfasada. Si falla o el cambio crece, pasa al ciclo completo.
+El ciclo de una tarea de cualquier tipo que toca como mucho tres ficheros nombrados en la issue, sin datos personales, dependencias nuevas, decisiones de arquitectura ni cambios del contrato o del comportamiento observable de algo que se usa fuera de su módulo: una spec corta que escribe el orquestador, una ronda y un test. Solo hace el cierre del bloque si `code-tester` anota documentación desfasada. Un cambio pedido en una pull request que cabe en esos límites también va por él, con `--revision`. Si falla o el cambio crece, pasa al ciclo completo.
 _Evitar_: ciclo rápido, modo ligero
 
 **Ronda**:
@@ -143,6 +143,9 @@ Las tasks de código de la issue, que se comprueban juntas contra la documentaci
 
 **Cierre del bloque**:
 Lo que sigue a la última task de código: `concept-developer` actualiza la documentación pendiente y `concept-tester` comprueba el bloque. Las observaciones de documentación y de redacción se corrigen y se vuelven a comprobar una vez. No gasta ronda.
+
+**Reporte**:
+Lo que deja cada agente del ciclo al terminar su llamada: un comentario de la issue que empieza por `<!-- Reporte <agente> -->`, con sus listas una por línea. Al chat solo vuelven el veredicto, los hallazgos con `fichero:línea` y el enlace a ese comentario. No cuenta como comentario de ronda.
 
 **Veredicto**:
 Lo que concluye un tester: pasa o falla, con las comprobaciones que fallaron. `concept-tester` puede concluir que pasa con observaciones.
