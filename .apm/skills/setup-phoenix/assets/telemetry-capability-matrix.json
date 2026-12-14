@@ -62,6 +62,7 @@
         "identityFields": ["agent_id", "agent_type"],
         "notes": [
           "SubagentStart/Stop filtran por agent_type (p. ej. nombres de agentes custom/plugin).",
+          "SubagentStart no trae el texto del encargo: el bloque Issue/Huella/Ronda/Task sale del primer mensaje de usuario de agent_transcript_path (hasta 64 KiB, solo las cuatro claves con formato válido) en SubagentStop, o de tool_input.prompt en PostToolUse del tool Agent.",
           "Los hooks de settings también corren dentro del subagente; agent_id/agent_type identifican el contexto.",
           "PostToolUse del tool Agent aporta usage/totalTokens/modelsUsed en tool_response solo si el subagente terminó en primer plano.",
           "Subagentes en background (async_launched): tool_response sin usage; el adaptador lee usage nuevo en la transcripción JSONL del hook."

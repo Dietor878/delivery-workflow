@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, openSync, readSync, closeSync, fstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { parseAssignment } from "./assignment.mjs";
 
 const OFFSET_DIR = ".phoenix/transcript-offsets";
 
@@ -145,4 +146,59 @@ export function resolveClaudeTranscriptPath(payload = {}, harnessEvent = "") {
   const sessionPath = payload.transcript_path ?? null;
   if (harnessEvent === "SubagentStop") return agentPath ?? sessionPath;
   return sessionPath ?? agentPath;
+}
+function contentText(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => (typeof part === "string" ? part : part && typeof part.text === "string" ? part.text : ""))
+    .join("\n");
+}
+
+/**
+ * Lee el encargo (Issue/Huella/Ronda/Task) del primer mensaje de usuario de la transcripción del subagente.
+ * Lee como mucho `maxBytes` desde el principio y devuelve solo las cuatro claves con formato válido, o null.
+ * No toca los offsets de uso y nunca lanza.
+ */
+export function readTranscriptAssignment(transcriptPath, { maxBytes = 65536 } = {}) {
+  if (!transcriptPath || typeof transcriptPath !== "string") return null;
+  let fd;
+  try {
+    fd = openSync(transcriptPath, "r");
+    const size = fstatSync(fd).size;
+    const toRead = Math.min(size, maxBytes);
+    if (toRead <= 0) return null;
+    const buf = Buffer.alloc(toRead);
+    const read = readSync(fd, buf, 0, toRead, 0);
+    let end = read;
+    if (size > maxBytes) {
+      const lastNl = buf.subarray(0, read).lastIndexOf(0x0a);
+      if (lastNl === -1) return null;
+      end = lastNl + 1;
+    }
+    for (const line of buf.subarray(0, end).toString("utf8").split("\n")) {
+      if (!line.trim()) continue;
+      let row;
+      try {
+        row = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (row?.type !== "user" || row?.message?.role !== "user") continue;
+      const parsed = parseAssignment(contentText(row.message.content));
+      const { issue, huella, roundOrClose, task } = parsed;
+      return issue || huella || roundOrClose || task ? { issue, huella, roundOrClose, task } : null;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* sin efecto */
+      }
+    }
+  }
 }

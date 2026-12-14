@@ -3,10 +3,23 @@
 // Tokens solo cuando Claude los aporta (PostToolUse Agent foreground completed). No inventar usage.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readTranscriptUsageDelta, resolveClaudeTranscriptPath } from "../claude-transcript-usage.mjs";
+import { readTranscriptAssignment, readTranscriptUsageDelta, resolveClaudeTranscriptPath } from "../claude-transcript-usage.mjs";
 import { loadSessionState, mergeSessionState, parseAssignment, readStdin, sendTelemetry } from "../send.mjs";
 
 const TOOL = "claude";
+const ASSIGNMENT_KEYS = ["issue", "huella", "roundOrClose", "task"];
+
+function hasAssignment(value) {
+  return Boolean(value) && ASSIGNMENT_KEYS.some((key) => value[key] != null);
+}
+
+function assignmentOf(value) {
+  return Object.fromEntries(ASSIGNMENT_KEYS.map((key) => [key, value?.[key] ?? null]));
+}
+
+function present(value) {
+  return value !== null && value !== undefined && value !== "";
+}
 
 function sessionKey(payload) {
   return payload.session_id || payload.sessionId || "claude-default";
@@ -92,8 +105,11 @@ export function mapClaudePayload(payload = {}) {
 
     // PostToolUse(Agent) foreground completed: usage + model del subagente. Async no inventa tokens.
     if (isAgentTool) {
+      const toolPrompt = typeof payload.tool_input?.prompt === "string" ? payload.tool_input.prompt : "";
+      const fromPrompt = parseAssignment(toolPrompt);
       return {
         ...base,
+        ...(hasAssignment(fromPrompt) ? assignmentOf(fromPrompt) : {}),
         observationType: "AGENT",
         subagent: payload.agent_type || response.agent_type || response.agentType || null,
         agent: payload.agent_type || response.agent_type || response.agentType || null,
@@ -193,34 +209,34 @@ export async function handleClaude(payload, opts = {}) {
     mapped = enrichClaudeUsageFromTranscript(mapped, payload, cwd);
   }
 
-  if (mapped.harnessEvent === "UserPromptSubmit" || mapped.harnessEvent === "SubagentStart") {
-    mergeSessionState(
-      key,
-      {
-        issue: mapped.issue,
-        huella: mapped.huella,
-        roundOrClose: mapped.roundOrClose,
-        task: mapped.task,
-        lastSubagent: mapped.subagent,
-        model: mapped.model,
-        agent: mapped.agent,
-      },
-      cwd,
-    );
+  // El hook de arranque del subagente no trae el texto del encargo: al pararse, el encargo sale de su transcripción.
+  if (mapped.harnessEvent === "SubagentStop") {
+    const fromTranscript = readTranscriptAssignment(payload.agent_transcript_path);
+    if (hasAssignment(fromTranscript)) mapped = { ...mapped, ...assignmentOf(fromTranscript) };
   }
 
-  if (mapped.harnessEvent === "PreModelSwitch" || mapped.harnessEvent === "PostModelSwitch") {
+  if (mapped.harnessEvent === "UserPromptSubmit" || mapped.harnessEvent === "SubagentStart") {
+    const patch = {};
+    const withBlock = hasAssignment(mapped);
+    for (const key of ASSIGNMENT_KEYS) {
+      if (withBlock || present(mapped[key])) patch[key] = mapped[key] ?? null;
+    }
+    for (const key of ["subagent", "model", "agent"]) {
+      if (present(mapped[key])) patch[key === "subagent" ? "lastSubagent" : key] = mapped[key];
+    }
+    mergeSessionState(key, patch, cwd);
+  }
+
+  if ((mapped.harnessEvent === "PreModelSwitch" || mapped.harnessEvent === "PostModelSwitch") && present(mapped.model)) {
     mergeSessionState(key, { model: mapped.model }, cwd);
   }
 
   const state = opts.skipState ? {} : loadSessionState(key, cwd);
+  const assignment = hasAssignment(mapped) ? assignmentOf(mapped) : assignmentOf(state);
   return sendTelemetry(
     {
       ...mapped,
-      issue: mapped.issue ?? state.issue ?? null,
-      huella: mapped.huella ?? state.huella ?? null,
-      roundOrClose: mapped.roundOrClose ?? state.roundOrClose ?? null,
-      task: mapped.task ?? state.task ?? null,
+      ...assignment,
       model: mapped.model ?? state.model ?? null,
     },
     opts,
