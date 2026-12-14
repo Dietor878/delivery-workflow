@@ -544,6 +544,70 @@ export function stripSkills(text) {
   return [lines[0], ...front, ...lines.slice(end)].join(eol);
 }
 
+// Pone (tools = lista) o quita (tools = null) la línea `disallowedTools` del frontmatter, justo antes del cierre.
+// Aplicarlo dos veces no cambia nada.
+export function setDisallowedToolsMd(text, tools) {
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const end = frontmatterBounds(lines);
+  const body = lines.slice(1, end).filter((l) => !/^disallowedTools:(?:\s|$)/.test(l));
+  if (tools?.length) body.push(`disallowedTools: ${tools.join(", ")}`);
+  return [lines[0], ...body, ...lines.slice(end)].join(eol);
+}
+
+// Herramientas candidatas a bloquear en ese agente, o null si la herramienta no restringe ninguna.
+export function disallowedToolsFor(profiles, tool, agent) {
+  const config = profiles.tools[tool].disallowedTools;
+  return config?.agents.includes(agent) ? config.tools : null;
+}
+
+// Candidatas que el texto nombra como herramienta: la palabra entera, con sus mayúsculas, y sin «:» detrás,
+// para que una etiqueta como `Task: TASK-01` no cuente.
+export function namedTools(text, candidates) {
+  return candidates.filter((name) => new RegExp(`(?<![\\w.$/-])${name}(?![\\w:-])`).test(text));
+}
+
+// Skills que el frontmatter precarga en la lista `skills:`.
+export function preloadedSkills(text) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const end = frontmatterBounds(lines);
+  const start = lines.findIndex((l, i) => i < end && /^skills:\s*$/.test(l));
+  if (start === -1) return [];
+  const skills = [];
+  for (let i = start + 1; i < end && /^\s*-\s+/.test(lines[i]); i++) skills.push(lines[i].replace(/^\s*-\s+/, "").trim());
+  return skills;
+}
+
+// Las candidatas que el agente no usa: se quitan las que nombra su cuerpo o el SKILL.md de una skill que precarga.
+// Así, si un agente empieza a usar una herramienta de la lista, el siguiente `apply` deja de bloquearla.
+export function toolsToBlock({ profiles, root, tool, text, candidates }) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const body = lines.slice(frontmatterBounds(lines) + 1).join("\n");
+  const skillsDir = profiles.tools[tool].skillsDir;
+  const skills = skillsDir
+    ? preloadedSkills(text)
+        .map((skill) => join(root, skillsDir, skill, "SKILL.md"))
+        .filter((file) => existsSync(file))
+        .map((file) => readFileSync(file, "utf8"))
+    : [];
+  const used = new Set(namedTools([body, ...skills].join("\n"), candidates));
+  return candidates.filter((name) => !used.has(name));
+}
+
+// Agentes del ciclo cuya línea `disallowedTools` falta o no es la que escribiría `apply`, por ejemplo tras
+// `apm install` o `apm update`, que regeneran el archivo sin ella.
+export function agentsWithStaleDisallowedTools({ profiles, root, tool }) {
+  return (profiles.tools[tool].disallowedTools?.agents ?? []).filter((agent) => {
+    try {
+      const text = readFileSync(agentPath(profiles, root, tool, agent), "utf8");
+      const candidates = disallowedToolsFor(profiles, tool, agent);
+      return setDisallowedToolsMd(text, toolsToBlock({ profiles, root, tool, text, candidates })) !== text;
+    } catch {
+      return false;
+    }
+  });
+}
+
 // Agentes del paquete que aún llevan `skills:` en una herramienta que hay que limpiar.
 export function agentsWithSkills({ profiles, root, tool }) {
   if (!profiles.tools[tool].stripSkills) return [];
@@ -772,7 +836,8 @@ export function agentPath(profiles, root, tool, agent) {
 
 // Escribe las elecciones en los archivos. Un agente que falta se salta y se dice.
 // `efforts` va por agente; sin él, o sin valor, la línea de esfuerzo se quita. Si la herramienta no lo acepta, no se toca.
-export function applyToFiles({ profiles, root, tool, choices, efforts = {}, strip = false }) {
+// Con `restrict`, los agentes que la herramienta restringe llevan `disallowedTools`; sin él, la línea se quita.
+export function applyToFiles({ profiles, root, tool, choices, efforts = {}, strip = false, restrict = false }) {
   const accepts = effortKey(profiles, tool) !== null;
   return Object.entries(choices).map(([agent, model]) => {
     const effort = accepts ? efforts[agent] ?? null : null;
@@ -780,7 +845,9 @@ export function applyToFiles({ profiles, root, tool, choices, efforts = {}, stri
     if (!existsSync(file)) return { agent, model, effort, file, result: "ausente" };
     const before = readFileSync(file, "utf8");
     const withModel = setModel(before, model, profiles.tools[tool].extension, accepts ? effort : undefined);
-    const after = strip && profiles.tools[tool].stripSkills ? stripSkills(withModel) : withModel;
+    const stripped = strip && profiles.tools[tool].stripSkills ? stripSkills(withModel) : withModel;
+    const blocked = disallowedToolsFor(profiles, tool, agent);
+    const after = blocked ? setDisallowedToolsMd(stripped, restrict ? toolsToBlock({ profiles, root, tool, text: stripped, candidates: blocked }) : null) : stripped;
     if (after === before) return { agent, model, effort, file, result: "igual" };
     writeFileSync(file, after);
     return { agent, model, effort, file, result: "cambiado" };
@@ -954,7 +1021,7 @@ async function applyOne({ profiles, root, tool, state, opts, runner }) {
   // La elección de la persona sobre el orquestador se guarda; la propuesta, no.
   const chosenSkills = Object.fromEntries(Object.entries(skills).filter(([, s]) => s.source !== "propuesta").map(([skill, s]) => [skill, s.chosen]));
   const stripped = agentsWithSkills({ profiles, root, tool });
-  const files = applyToFiles({ profiles, root, tool, choices, efforts, strip: true });
+  const files = applyToFiles({ profiles, root, tool, choices, efforts, strip: true, restrict: true });
   const skillFiles = applyToSkills({ profiles, root, tool, skills });
   if (stripped.length) notes.push(`Se ha quitado «skills:» de ${stripped.length} agentes de ${profiles.tools[tool].name}: cada uno carga sus skills al usarlas.`);
   // Sin modelo propuesto no se guarda nada: «no había qué proponer» no es «elegí heredar» (eso es --set x=inherit).
@@ -1071,7 +1138,12 @@ export function statusLine({ profiles, root, tool: activeOnly, env = process.env
   }
   const state = readState(dir);
   const pending = tools.filter((tool) => agentsWithSkills({ profiles, root, tool }).length > 0);
-  const pendingNote = pending.length ? `los agentes de ${pending.map((t) => profiles.tools[t].name).join(", ")} aún llevan «skills:»` : null;
+  const unrestricted = tools.filter((tool) => agentsWithStaleDisallowedTools({ profiles, root, tool }).length > 0);
+  const notes = [
+    ...(pending.length ? [`los agentes de ${pending.map((t) => profiles.tools[t].name).join(", ")} aún llevan «skills:»`] : []),
+    ...(unrestricted.length ? [`los agentes del ciclo de ${unrestricted.map((t) => profiles.tools[t].name).join(", ")} no llevan al día «disallowedTools:»`] : []),
+  ];
+  const pendingNote = notes.length ? notes.join("; ") : null;
   const parts = [];
   let allOk = true;
   let any = false;
