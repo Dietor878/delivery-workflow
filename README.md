@@ -7,9 +7,9 @@ Paquete [APM](https://github.com/microsoft/apm) para agentes de IA. Lleva una ta
 1. **Piensa la tarea contigo** con preguntas, cada una con su respuesta recomendada.
 2. **La deja escrita en el forge:** issue con etiqueta, rama, commit `chore: open #N` y pull request en draft.
 3. **Escribe la spec, el plan y las tasks** en la propia issue.
-4. **La implementa en hasta nueve rondas** de código y tests, y comprueba la documentación al cerrar el bloque. Cada ronda y cada cierre dejan un comentario en la issue. Un cambio de hasta tres ficheros nombrados en la issue va por el ciclo lite: una ronda y un test, o una revisión de `concept-tester` si solo cambia documentación que ningún test lee.
+4. **La implementa en hasta nueve rondas** de código y tests, y comprueba la documentación al cerrar el bloque. Cada ronda y cada cierre dejan un comentario en la issue. Un cambio de hasta tres ficheros nombrados en la issue, si no cambia el contrato o el comportamiento de algo que otros usan, va por el ciclo lite: una ronda y un test, o una revisión de `concept-tester` si solo cambia documentación que ningún test lee.
 5. **La cierra** con el commit final, el push y la petición de revisión.
-6. **Si la revisión pide cambios**, escribe spec, plan y tasks en un comentario de la misma issue y repite el ciclo.
+6. **Si la revisión pide cambios**, escribe spec, plan y tasks en un comentario de la misma issue y repite el ciclo. Un cambio pedido de hasta tres ficheros va por el ciclo lite.
 
 Se para cuando falta un dato necesario para la spec o para identificar a los revisores, si aparece un secreto o si falla la novena ronda o su cierre.
 
@@ -69,7 +69,7 @@ Sin etiqueta, APM instala la rama `staging`, que puede llevar cambios sin public
 
 ### El fichero `.env`
 
-El token de tu forge va en el fichero `.env`, en la raíz del proyecto. Añádelo a `.gitignore` (`echo .env >> .gitignore`): sin eso, el flujo no usa el token. El `.env` se queda en tu equipo: no lo subas al repositorio. El push sigue usando tus credenciales de git. [`.env.example`](.env.example) trae todas las variables que el paquete lee de ese fichero.
+El token de tu forge va en el fichero `.env`, en la raíz del proyecto. Añádelo a `.gitignore` (`echo .env >> .gitignore`): sin eso, el flujo no usa el token. El `.env` se queda en tu equipo: no lo subas al repositorio. El push sigue usando tus credenciales de git. Los scripts no piden contraseña ni la frase de la clave SSH: guarda la credencial o carga la clave en `ssh-agent` antes de empezar. Si falta, git falla en vez de quedarse esperando. [`.env.example`](.env.example) trae todas las variables que el paquete lee de ese fichero.
 
 ### El token de GitHub
 
@@ -127,6 +127,8 @@ Llama al orquestador con `/delivery-workflow` (en Codex, `$delivery-workflow`) y
 **Tipos de tarea:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore` y `knowledge`. Las ramas se llaman `número-tipo-descripcion`.
 
 **Rama base:** `GIT_WORKFLOW_BASE` si está definida, si no `staging` si existe, y si no la rama por defecto.
+
+**Herramienta activa:** `GIT_WORKFLOW_TOOL` indica con qué herramienta trabaja el flujo; las alternativas son `claude`, `cursor` y `codex`. Puedes definirla en el entorno o en el [`.env`](#el-fichero-env). Si no la defines, el flujo la detecta en este orden: por la ruta de la skill, por el entorno de la herramienta y por la única carpeta de agentes del proyecto. `opencode` es el valor por defecto de `GIT_WORKFLOW_TOOL` cuando la detección no decide.
 
 **Cierre de la issue:** la pull request lleva `Closes #N`, y la issue se cierra cuando se fusiona en la rama por defecto del repositorio. Si la rama base es otra, como `staging` con `main` por defecto, fusionar en ella deja la issue abierta. La cierra una pull request hacia la rama por defecto que lleve esa línea, o una persona a mano.
 
