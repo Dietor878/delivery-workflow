@@ -12,6 +12,8 @@ export const RULE_FILES = [
   "r3-named-files.mjs",
   "r4-merge-by-person.mjs",
   "r5-env-file.mjs",
+  "r6-empty-wait.mjs",
+  "r7-encargo.mjs",
 ];
 
 /** Llamada normalizada que reciben las reglas. */
