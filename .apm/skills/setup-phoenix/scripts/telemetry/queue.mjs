@@ -1,10 +1,10 @@
-// Cola local bajo .langfuse/ si el envío a Langfuse falla (RF-07).
+// Cola local bajo .phoenix/ si el envío al colector falla (RF-06).
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 
-export const QUEUE_DIR = ".langfuse/telemetry-queue";
+export const QUEUE_DIR = ".phoenix/telemetry-queue";
 
 function ensureDir(dir) {
   mkdirSync(dir, { recursive: true });

@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const STATE_DIR = ".langfuse/telemetry-sessions";
+export const STATE_DIR = ".phoenix/telemetry-sessions";
 
 function safeId(id) {
   return String(id || "default").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120);

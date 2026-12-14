@@ -1,17 +1,14 @@
-// Enmascarado de secretos antes de enviar a Langfuse (RF-07).
+// Enmascarado de secretos antes de enviar o encolar (RF-07).
 
 const OBVIOUS = [
   /\bghp_[A-Za-z0-9_]{20,}\b/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
-  /\bglpat-[A-Za-z0-9_-]{20,}\b/g,
   /\bgho_[A-Za-z0-9_]{20,}\b/g,
   /\bghu_[A-Za-z0-9_]{20,}\b/g,
   /\bghs_[A-Za-z0-9_]{20,}\b/g,
   /\bghr_[A-Za-z0-9_]{20,}\b/g,
-  /\bsk-lf-[A-Za-z0-9_-]{8,}\b/g,
-  /\bpk-lf-[A-Za-z0-9_-]{8,}\b/g,
+  /\bglpat-[A-Za-z0-9_-]{20,}\b/g,
   /\bsk-[A-Za-z0-9]{20,}\b/g,
-  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
   /\bBearer\s+[A-Za-z0-9._\-+=/]{20,}\b/gi,
 ];
 

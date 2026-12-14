@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, openSync, readSync, closeSync, fstatSync, readFi
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-const OFFSET_DIR = ".langfuse/transcript-offsets";
+const OFFSET_DIR = ".phoenix/transcript-offsets";
 
 function num(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;

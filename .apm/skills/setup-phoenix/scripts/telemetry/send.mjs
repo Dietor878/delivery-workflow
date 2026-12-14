@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Módulo común de telemetría → Langfuse local (OTLP/HTTP).
-// Sin LANGFUSE_HOST: no-op. Fallo de red: cola local. Siempre exit 0 hacia el harness.
+// Módulo común de telemetría → Phoenix local (OTLP/HTTP protobuf).
+// Sin PHOENIX_COLLECTOR_ENDPOINT: no-op. Fallo de red: cola local. Siempre exit 0 hacia el harness.
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseAssignment } from "./assignment.mjs";
 import { correlate } from "./correlation.mjs";
-import { langfuseConfig, readEnvText } from "./env.mjs";
+import { phoenixConfig, readEnvText } from "./env.mjs";
 import { maskSecrets } from "./mask.mjs";
 import { buildOtlpExport, postOtlp } from "./otlp.mjs";
 import { dequeue, enqueue, listQueued, readQueued } from "./queue.mjs";
@@ -16,7 +16,7 @@ export { parseAssignment } from "./assignment.mjs";
 export { maskSecrets } from "./mask.mjs";
 export { resolvePackageVersion } from "./version.mjs";
 export { enqueue, listQueued, readQueued, dequeue, QUEUE_DIR } from "./queue.mjs";
-export { langfuseConfig } from "./env.mjs";
+export { phoenixConfig } from "./env.mjs";
 export { buildOtlpExport, otlpEndpoint, postOtlp } from "./otlp.mjs";
 export { loadSessionState, mergeSessionState, saveSessionState } from "./session-state.mjs";
 
@@ -137,18 +137,18 @@ function requiredMetadata(event) {
   };
 }
 
-async function flushQueue({ cwd, host, publicKey, secretKey, fetchImpl, timeoutMs }) {
+async function flushQueue({ cwd, host, fetchImpl, timeoutMs }) {
   const flushed = [];
   for (const path of listQueued(cwd)) {
     const item = readQueued(path);
-    if (!item?.payload) {
+    if (!item?.payload?.otlp) {
       dequeue(path);
       continue;
     }
-    const result = await postOtlp({ host, publicKey, secretKey, body: item.payload, fetchImpl, timeoutMs });
-    if (result.ok) {
+    const result = await postOtlp({ host, body: item.payload.otlp, fetchImpl, timeoutMs });
+    if (result.ok || result.invalid) {
       dequeue(path);
-      flushed.push(item.id);
+      if (result.ok) flushed.push(item.id);
     } else {
       break;
     }
@@ -157,15 +157,14 @@ async function flushQueue({ cwd, host, publicKey, secretKey, fetchImpl, timeoutM
 }
 
 /**
- * Envía un span completo a Langfuse o encola. Nunca lanza hacia el harness.
+ * Envía un span completo a Phoenix o encola. Nunca lanza hacia el harness.
  */
 export async function sendTelemetry(input = {}, opts = {}) {
   const cwd = opts.cwd ?? process.cwd();
   const queue = opts.queue !== false; // `queue:false` (p. ej. envío de prueba en detect) no encola
   try {
-    const config = opts.config ?? langfuseConfig(cwd);
-    if (!config.enabled || !config.host) return { sent: false, reason: "LANGFUSE_HOST ausente" };
-    if (!config.publicKey || !config.secretKey) return { sent: false, reason: "faltan LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY" };
+    const config = opts.config ?? phoenixConfig(cwd);
+    if (!config.enabled || !config.host) return { sent: false, reason: "PHOENIX_COLLECTOR_ENDPOINT ausente" };
 
     const normalized = normalizeEvent(input, cwd);
     // Una traza por sesión del orquestador y un span por subagente (correlation.mjs).
@@ -195,20 +194,13 @@ export async function sendTelemetry(input = {}, opts = {}) {
     const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
     const timeoutMs = opts.timeoutMs;
 
-    await flushQueue({ cwd, host: config.host, publicKey: config.publicKey, secretKey: config.secretKey, fetchImpl, timeoutMs });
+    await flushQueue({ cwd, host: config.host, fetchImpl, timeoutMs });
 
-    const result = await postOtlp({
-      host: config.host,
-      publicKey: config.publicKey,
-      secretKey: config.secretKey,
-      body,
-      fetchImpl,
-      timeoutMs,
-    });
+    const result = await postOtlp({ host: config.host, body, fetchImpl, timeoutMs });
 
     if (result.ok) return { sent: true, metadata: requiredMetadata(safeEvent) };
 
-    if (queue) enqueue({ event: safeEvent, otlp: body, error: result.error, status: result.status }, cwd);
+    if (queue) enqueue({ otlp: body, error: result.error, status: result.status }, cwd);
     return {
       sent: false,
       queued: queue,
@@ -218,7 +210,7 @@ export async function sendTelemetry(input = {}, opts = {}) {
   } catch (e) {
     if (queue) {
       try {
-        enqueue({ error: String(e?.message ?? e), input: maskSecrets(input, readEnvText(cwd)) }, cwd);
+        enqueue({ error: maskSecrets(String(e?.message ?? e), readEnvText(cwd)) }, cwd);
       } catch {
         /* cola también falló: no bloquear */
       }
@@ -233,7 +225,7 @@ export async function readStdin() {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-const LOG_PREFIX = "[setup-langfuse]";
+const LOG_PREFIX = "[setup-phoenix]";
 
 function safeName(e) {
   return (e && typeof e === "object" && typeof e.name === "string" ? e.name : "Error") || "Error";
@@ -285,7 +277,7 @@ export async function main(opts = {}) {
   }
 
   try {
-    const noQueue = process.env.SETUP_LANGFUSE_NO_QUEUE === "1" || process.env.SETUP_LANGFUSE_NO_QUEUE === "true";
+    const noQueue = process.env.SETUP_PHOENIX_NO_QUEUE === "1" || process.env.SETUP_PHOENIX_NO_QUEUE === "true";
     const result = await sendTelemetryImpl(input, { cwd, queue: !noQueue });
     const safe = {
       sent: result?.sent === true,
@@ -293,7 +285,7 @@ export async function main(opts = {}) {
       reason: result?.reason ?? null,
     };
     if (!safe.sent) {
-      const queueNote = safe.queued ? "; evento encolado en .langfuse/telemetry-queue" : "";
+      const queueNote = safe.queued ? "; evento encolado en .phoenix/telemetry-queue" : "";
       const reasonNote = safe.reason ? `; motivo: ${safe.reason}` : "";
       diagnostic(`telemetría no enviada${queueNote}${reasonNote}`, cwd);
     }

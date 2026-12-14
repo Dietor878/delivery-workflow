@@ -1,8 +1,8 @@
-// Correlación de eventos en Langfuse: una traza por sesión del orquestador y un span por subagente.
+// Correlación de eventos: una traza por sesión del orquestador y un span por subagente.
 //
 // - traceId: sha256("dw:" + sesión raíz), 32 hex. La sesión raíz es la del orquestador: un subagente
 //   que llega con otra sesión (sesión hija en OpenCode, conversación hija en Cursor) se resuelve por
-//   el mapa hijo → padre de `.langfuse/telemetry-sessions/_roots.json`.
+//   el mapa hijo → padre de `.phoenix/telemetry-sessions/_roots.json`.
 // - span de la sesión: sha256("dw-root:" + raíz), 16 hex. Los eventos sin subagente cuelgan de él.
 // - span del subagente: sha256("dw-agent:" + raíz + clave), 16 hex. Su arranque guarda la hora; su parada
 //   envía el span con esa hora de inicio y `durationMs`.

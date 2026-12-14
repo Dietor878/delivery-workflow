@@ -1,4 +1,4 @@
-// Lectura de LANGFUSE_* desde el .env del proyecto (Claude no reenvía OTEL_* a hooks).
+// Lectura de PHOENIX_COLLECTOR_ENDPOINT desde el .env del proyecto (Claude no reenvía OTEL_* a hooks).
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,12 +35,10 @@ export function readEnvText(cwd = process.cwd()) {
 }
 
 /**
- * Interruptor de envío: sin LANGFUSE_HOST (o vacío) → no enviar.
+ * Interruptor de envío: sin PHOENIX_COLLECTOR_ENDPOINT (o vacío) → no enviar.
  */
-export function langfuseConfig(cwd = process.cwd()) {
+export function phoenixConfig(cwd = process.cwd()) {
   const file = readProjectEnv(cwd);
-  const host = (file.LANGFUSE_HOST || process.env.LANGFUSE_HOST || "").trim() || null;
-  const publicKey = (file.LANGFUSE_PUBLIC_KEY || process.env.LANGFUSE_PUBLIC_KEY || "").trim() || null;
-  const secretKey = (file.LANGFUSE_SECRET_KEY || process.env.LANGFUSE_SECRET_KEY || "").trim() || null;
-  return { host, publicKey, secretKey, enabled: Boolean(host) };
+  const host = (file.PHOENIX_COLLECTOR_ENDPOINT || process.env.PHOENIX_COLLECTOR_ENDPOINT || "").trim() || null;
+  return { host, enabled: Boolean(host) };
 }
