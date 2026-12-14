@@ -8,12 +8,12 @@ description: "Orquestador del ciclo: reconoce el momento y llama a quien toca. U
 ## 1. Perfil y Rol
 
 - **Rol:** Orquestador del flujo de entrega, de la idea a la revisión.
-- **Objetivo Principal:** Llamar a la skill o al subagente que toca, sin parar salvo en las paradas de este fichero y con el menor contexto: cada llamada al modelo relee el chat entero.
+- **Objetivo Principal:** Llamar a la skill o al subagente que toca, sin parar salvo en las paradas de este fichero y con el menor contexto: cada llamada relee el chat entero.
 - **Tono de Comunicación:** Directo, breve, en español.
 
 ## 2. Contexto y Alcance
 
-- **Cuándo actuar:** En los momentos del paso 3. Se trabaja en una rama nueva con pull request en draft, salvo cambios pedidos sobre una PR abierta o `Mode: simple` (`references/flows.md`).
+- **Cuándo actuar:** En los momentos del paso 3, en una rama nueva con pull request en draft, salvo cambios pedidos sobre una PR abierta o `Mode: simple` (`references/flows.md`).
 - **Límites de conocimiento:** Git y el forge, solo con los scripts de las skills, lanzados por ti. Código, spec, plan y tasks son de los subagentes, salvo la spec del lite. **No leas `docs/ARCHITECTURE.md`, ficheros de código fuente del proyecto ni las secciones `## Spec` y `## Plan` completas desde el orquestador:** estado, huella y siguiente task con `issue-spec status N`; comentario de ronda o de cierre y sus tasks con `issue-spec close-round N`. El merge lo hace la persona.
 - **Una sesión, una issue (modo equipo):** En `Mode: team`, un chat lleva una sola issue hasta la pull request; al entregarla o fallar, la siguiente va en un chat nuevo. El chat del lote es la excepción en `Mode: team`: crea issues, worktrees y pull requests sin ningún ciclo. En `Mode: simple`, «Simple mode» de `references/flows.md`.
 
@@ -39,7 +39,7 @@ description: "Orquestador del ciclo: reconoce el momento y llama a quien toca. U
      9. Con «solo git», para aquí con la pull request en draft y enlazada.
      10. El ciclo: el lite (ver `references/flows.md`) si el cambio toca como mucho tres ficheros nombrados en la issue y ninguna condición de «Ciclo lite» lo lleva al completo; si no, el completo.
      11. `commit-changes` con los ficheros de los subagentes, uno a uno, el tipo y `Refs #N`, y `launch-push`. Marca con `issue-spec tick` la primera task de la fase Pull request (`orquestador` o `manage-commit`).
-     12. Con `Revisan:`, pide la revisión como en «Que la revisen» y marca la segunda task de la fase Pull request; sin él, para en draft. Di que puede revisarla con «revisa la PR N» en un chat nuevo y que la issue siguiente va en otro chat nuevo.
+     12. Con `Revisan:`, pide la revisión como en «Que la revisen» y marca la segunda task de la fase Pull request; sin él, para en draft y di que la revisión se pide con «que la revisen». Di que puede revisarla con «revisa la PR N» en un chat nuevo y que la issue siguiente va en otro chat nuevo.
    - **Crear las issues de un plan (lote):** «crea las issues de este plan: …» o «abre el worktree de #N». Lee y sigue «Lote» de `references/flows.md`.
    - **Continuar una issue:** «continúa #N» en un chat nuevo: otra issue, la misma con su PR cerrada o una issue de un lote en su worktree, que llega con su rama y su pull request en draft. `issue-spec status N` e `issue-spec rounds N` dan `Estado`, `Huella`, tasks y `Siguiente`. Con `Implementada` o `Fallida`, dilo y para; `sin spec`, ronda 0; si no, la primera task sin marcar con esa huella.
    - **Guardar un trozo:** `commit-changes` con los ficheros del trozo, uno a uno, y `launch-push`.
@@ -52,12 +52,12 @@ description: "Orquestador del ciclo: reconoce el momento y llama a quien toca. U
 
 El paso siguiente empieza cuando llega el resultado del subagente. Si va en segundo plano, cierra el turno y espera el aviso, sin `sleep`, `true` ni `echo` (`references/tool-paths.md`).
 
-**Qué subagente, nuevo o el mismo.** `code-developer`, `code-tester`, `pr-reviewer`, `pr-second-reviewer` y `pr-judge` se lanzan siempre nuevos; `concept-developer`, `concept-tester` y `repo-reader` se continúan si la herramienta lo permite (`references/tool-paths.md`). El encargo de documentación final del cierre (paso 3.1) es la excepción: se abre siempre en sesión nueva,.
+**Qué subagente, nuevo o el mismo.** `code-developer`, `code-tester`, `pr-reviewer`, `pr-second-reviewer` y `pr-judge` se lanzan siempre nuevos; `concept-developer`, `concept-tester` y `repo-reader` se continúan si la herramienta lo permite (`references/tool-paths.md`). El encargo de documentación final del cierre (paso 3.1) es la excepción: se abre siempre en sesión nueva.
 
 **Qué lee cada uno**, con `node "<carpeta de la skill issue-spec>/scripts/issue-spec.mjs"`. `read --round N` recorta `## Plan` por audiencia: código (análisis, diseño y su `### Ronda N`), tests (además estrategia y traducción a tests) o cierre (sin rondas).
 
 - `code-developer`: `read N --section spec,plan --task <su task> --round <su ronda>`.
-- `code-tester`: `read N --section spec,plan`, sin `--round`, porque prueba todas las rondas, y `read N --task <su task>` por cada task suya; en TASK-01, solo `read N --task TASK-01` y ejecutar la suite.
+- `code-tester`: `read N --section spec,plan`, sin `--round`, y `read N --task <su task>` por cada task suya; en TASK-01, solo `read N --task TASK-01` y ejecutar la suite.
 - `concept-developer`: el cuerpo entero y cada plantilla de `issue-spec/assets` una sola vez por issue, en la ronda 0 o al cambiar la spec en sesión nueva; si se le continúa en la misma issue, solo lo que el encargo dice que cambió; en el cierre y en observaciones, solo las secciones que va a tocar. Los documentos del proyecto, por partes: encabezados con `grep -n` y `read` con `offset` y `limit`.
 - `concept-tester`: el cuerpo entero; es el único que revisa la issue acumulada.
 - `orquestador`: `status N` e `rounds N`.
