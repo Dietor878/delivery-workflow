@@ -49,6 +49,17 @@ Ejemplos frecuentes:
 - **OpenCode — continuar con `prompt` nuevo:** herramienta `subagent` con `agent`, `sessionID` y `prompt` (no uses `subagent_type` ni `resume` de Cursor).
 - **Cursor / Claude Code:** sigue la API de subagentes de tu herramienta; detalle en su documentación.
 
+## Config de usuario del MCP
+
+`check-status` lee la de la herramienta activa para avisar de un Context7 remoto heredado. No la modifica.
+
+| Herramienta | Fichero |
+| --- | --- |
+| opencode | `~/.config/opencode/opencode.json` (con `XDG_CONFIG_HOME`, `$XDG_CONFIG_HOME/opencode/opencode.json`) |
+| Claude Code | `~/.claude.json` |
+| Cursor | `~/.cursor/mcp.json` |
+| Codex | `~/.codex/config.toml` |
+
 ## Orden en documentación del paquete
 
 En `apm.yml` y en la documentación de mantenimiento, opencode sigue listado primero por convención del repositorio; en tu sesión solo importa la herramienta activa.

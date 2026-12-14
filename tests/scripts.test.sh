@@ -369,6 +369,38 @@ status=$("${work}/solo/check-status/scripts/check-status.sh")
 check "check-status sin la skill configure-models sigue y lo dice" grep -q "^Modelos: no se pudo comprobar" <<<"$status"
 check "check-status sin la skill configure-models llega al final" grep -q "^Sin seguimiento:" <<<"$status"
 
+# check-status: clave de Context7 y remoto huérfano. HOME y XDG aislados; el valor no sale.
+context7_home=$(mktemp -d "${TMPDIR:-/tmp}/context7-home.XXXXXX")
+context7_status() {
+  HOME="$context7_home" XDG_CONFIG_HOME="${1-}" GIT_WORKFLOW_TOOL="${2:-claude}" "${skills}/check-status/scripts/check-status.sh"
+}
+cp .env "${work}/env-context7.bak"
+printf 'FORGE_TOKEN=token-del-env\nCONTEXT7_API_KEY=sekreto-context7\n' >.env
+status=$(context7_status)
+check "check-status dice que CONTEXT7_API_KEY está en el .env" grep -qx "Context7: CONTEXT7_API_KEY está en el .env. Cárgalo antes de abrir el editor para que el servidor local la use." <<<"$status"
+check "check-status no muestra el valor de CONTEXT7_API_KEY" bash -c '! grep -q sekreto-context7 <<<"$1"' _ "$status"
+printf 'FORGE_TOKEN=token-del-env\nCONTEXT7_API_KEY=\n' >.env
+status=$(context7_status)
+check "check-status no anuncia una CONTEXT7_API_KEY vacía" bash -c '! grep -q "^Context7:" <<<"$1"' _ "$status"
+printf 'FORGE_TOKEN=token-del-env\n' >.env
+status=$(context7_status)
+check "check-status no anuncia CONTEXT7_API_KEY si no está" bash -c '! grep -q "^Context7:" <<<"$1"' _ "$status"
+mkdir -p "${context7_home}/.cursor"
+printf '{"mcpServers":{"context7":{"url":"https://mcp.context7.com/mcp"}}}\n' >"${context7_home}/.cursor/mcp.json"
+before=$(cat "${context7_home}/.cursor/mcp.json")
+status=$(context7_status "" cursor)
+check "check-status avisa del Context7 remoto de la herramienta activa" grep -qx "Context7 remoto: ~/.cursor/mcp.json todavía declara https://mcp.context7.com/mcp. El proyecto usa el local que instala apm. Si quieres quitar el viejo, hazlo a mano." <<<"$status"
+check "check-status no modifica la config de usuario" test "$(cat "${context7_home}/.cursor/mcp.json")" = "$before"
+status=$(context7_status "" claude)
+check "check-status no avisa si el remoto está en otra herramienta" bash -c '! grep -q "^Context7 remoto:" <<<"$1"' _ "$status"
+status=$(GIT_WORKFLOW_TOOL=no-existe HOME="$context7_home" "${skills}/check-status/scripts/check-status.sh")
+check "check-status no avisa del remoto sin herramienta activa" bash -c '! grep -q "^Context7 remoto:" <<<"$1"' _ "$status"
+rm -f "${context7_home}/.cursor/mcp.json"
+status=$(context7_status "" cursor)
+check "check-status no avisa si no hay Context7 remoto" bash -c '! grep -q "^Context7 remoto:" <<<"$1"' _ "$status"
+mv "${work}/env-context7.bak" .env
+rm -rf "$context7_home"
+
 # Simple mode: un clon aparte, para no mover la rama del repositorio de las demás pruebas.
 git clone -q "${work}/origin.git" "${work}/solo-repo" 2>/dev/null
 cd "${work}/solo-repo"
