@@ -12,16 +12,16 @@ Las reglas ya están escritas en las skills y los agentes. Los scripts de las sk
 | R2 | Sin saltarse los hooks de git | Cualquier orden de git con `--no-verify`, y `git commit -n` | Las comprobaciones no se saltan: arregla lo que fallan. |
 | R3 | Solo los ficheros nombrados en un commit | `git add -A`, `--all`, `.`, `:/` y `git commit -a` (también `-am`) | Usa `commit-changes` con los ficheros uno a uno. |
 | R4 | El merge lo hace la persona | `gh pr merge`, `glab mr merge`, `gh.sh pr merge`; `git push` a la rama por defecto; en `Mode: team`, también `git push` a `staging` | El merge lo hace la persona. Sube tu rama con `launch-push`. |
-| R5 | El `.env` no se lee ni se sube | Read, Edit o Write sobre `.env`; `cat`, `head`, `tail`, `less`, `grep` o `source` sobre `.env`; `git add` de un `.env` | Los scripts leen el token solos. Nombra el fichero, nunca el valor. |
+| R5 | El `.env` no se lee ni se sube | Read, Edit, MultiEdit o Write sobre `.env`; `cat`, `head`, `tail`, `less`, `more`, `grep`, `egrep`, `fgrep`, `rg`, `bat`, `source` o `.` sobre `.env`; `git add` de un `.env` | Los scripts leen el token solos. Nombra el fichero, nunca el valor. |
 | R6 | El orquestador no espera con órdenes vacías | En el chat principal, una orden de Bash que solo sea `sleep`, `true`, `:` o `echo` | Cierra el turno y espera el aviso del subagente. |
 | R7 | Todo encargo del ciclo empieza con el bloque fijo | Lanzar `concept-developer`, `code-developer`, `code-tester`, `concept-tester` o `legal-advisor` sin el bloque `Issue:` / `Huella:` / `Ronda:` / `Task:` al principio; a los cuatro primeros, también sin la línea `Reporte:` | Dice qué línea falta y remite a «Formato del encargo» de `delivery-workflow`. |
 | R8 | `code-developer` no toca la documentación | Edit, MultiEdit o Write de `code-developer` en `docs/`, `README.md`, `AGENTS.md` o `CLAUDE.md` de la raíz | Esa documentación la cambia `concept-developer`: nómbrala al cerrar como desfasada. |
 
 Detalles que fijan el alcance:
 
-- **R4** toma la rama por defecto de `origin/HEAD` y el modo de `.delivery-workflow.yml` en `origin/staging`, igual que `check-status`. En `Mode: simple` se trabaja y se sube en `staging`, así que ese push pasa. Sin fichero, o con uno no válido, el modo es `team`. Un `git push` sin refspec cuenta como push a la rama actual.
+- **R4** toma la rama por defecto de `origin/HEAD` (sin él, `origin/main` o `origin/master`) y el modo de `.delivery-workflow.yml` en `origin/staging`, igual que `check-status`. En `Mode: simple` se trabaja y se sube en `staging`, así que ese push pasa. Sin fichero, o con uno no válido, el modo es `team`. Un `git push` sin refspec cuenta como push a la rama actual.
 - **R5** bloquea el fichero que se llama exactamente `.env`, en cualquier carpeta. `.env.example`, `.env.sample` y parecidos se leen y se editan.
-- **R6** solo mira el chat principal. Un subagente puede esperar con `sleep`. La orden tiene que ser entera una de esas cuatro: `sleep 5 && gh pr view 1` pasa.
+- **R6** solo mira el chat principal. Un subagente puede esperar con `sleep`. La orden tiene que ser entera una de esas cuatro: `sleep 5 && gh pr view 1` pasa, y también `echo hola > fichero`, porque tiene redirección.
 - **R7** exige que las cuatro líneas del bloque sean las primeras del encargo, con el patrón de «Formato del encargo». Los demás subagentes (`Explore`, `pr-reviewer`…) no se miran.
 - **R8** usa el `agent_type` que Claude Code añade a la entrada del hook cuando la llamada viene de un subagente. En el chat principal, el mismo cambio pasa.
 
