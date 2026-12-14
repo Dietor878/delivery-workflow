@@ -157,8 +157,8 @@ const KNOWN = {
   // Mensajes de error de la API de GitHub sobre artefactos de Actions.
   ".apm/skills/setup-discord-notifications/assets/discord-pr-notifications/state.mjs": ["Artifact"],
 };
-// La telemetría de Langfuse lee los lanzamientos de subagentes del orquestador (`Agent`, `Task`).
-const KNOWN_DIRS = { ".apm/skills/setup-langfuse/": ["Agent", "Task"] };
+// La telemetría de Phoenix lee los lanzamientos de subagentes del orquestador (`Agent`, `Task`).
+const KNOWN_DIRS = { ".apm/skills/setup-phoenix/": ["Agent", "Task"] };
 
 const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));

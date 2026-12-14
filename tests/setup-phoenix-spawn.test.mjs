@@ -1,4 +1,4 @@
-// Regresión: setup-langfuse en OpenCode no lanzaba `send.mjs` con Node.
+// El plugin de OpenCode lanza `send.mjs` con Node.
 // En OpenCode Desktop `process.execPath` es opencode-cli/Electron, no Node.
 // El plugin debe lanzar `node send.mjs`, no tragar errores y `detect` debe verificarlo de verdad.
 import { test } from "node:test";
@@ -9,26 +9,25 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Writable } from "node:stream";
-import { apply, checkOpenCodePlugin, hooksPresence, OPENCODE_PLUGIN_DIR, OPENCODE_PLUGIN_FILE } from "../.apm/skills/setup-langfuse/scripts/setup-langfuse.mjs";
-import { main as sendMain, sendTelemetry } from "../.apm/skills/setup-langfuse/scripts/telemetry/send.mjs";
+import { apply, checkOpenCodePlugin, hooksPresence, OPENCODE_PLUGIN_DIR, OPENCODE_PLUGIN_FILE } from "../.apm/skills/setup-phoenix/scripts/setup-phoenix.mjs";
+import { main as sendMain, sendTelemetry } from "../.apm/skills/setup-phoenix/scripts/telemetry/send.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PLUGIN = join(root, ".apm/skills/setup-langfuse/assets/opencode-plugin/index.ts");
-const TELEMETRY_SRC = join(root, ".apm/skills/setup-langfuse/scripts/telemetry");
-const SEND_SCRIPT_REL = ".agents/skills/setup-langfuse/scripts/telemetry/send.mjs";
+const PLUGIN = join(root, ".apm/skills/setup-phoenix/assets/opencode-plugin/index.ts");
+const TELEMETRY_SRC = join(root, ".apm/skills/setup-phoenix/scripts/telemetry");
+const SEND_SCRIPT_REL = ".agents/skills/setup-phoenix/scripts/telemetry/send.mjs";
 
-const OPENCODE_CLI = "/Users/xfnightmare/Library/Application Support/ai.opencode.desktop/cli/2.4.3-arm64/opencode-cli";
+const OPENCODE_CLI = "/Applications/OpenCode.app/Contents/MacOS/opencode-cli";
 
-// Claves de prueba: NUNCA deben aparecer en ninguna salida.
-const SECRET_PUBLIC = "pk-lf-publicsecretvalue123";
-const SECRET_KEY = "sk-lf-supersecretvalue456";
+// Valores de prueba: NUNCA deben aparecer en ninguna salida.
+const SECRET_ENV = "valor-del-env-supersecreto-456";
 const SECRET_GITHUB = "ghp_abcdefghijklmnopqrstuvwxyz0123";
-const SECRET_HOST = "http://127.0.0.1:3000";
+const COLLECTOR = "http://127.0.0.1:1";
 
 const plugin = await import(pathToFileURL(PLUGIN).href);
 
 function project() {
-  return mkdtempSync(join(tmpdir(), "langfuse-spawn-"));
+  return mkdtempSync(join(tmpdir(), "phoenix-spawn-"));
 }
 
 function tick() {
@@ -97,7 +96,7 @@ test("spawn usa node, no process.execPath=opencode-cli", async () => {
   }
 });
 
-test("spawn(`node`, ...) con script `.agents/skills/setup-langfuse/scripts/telemetry/send.mjs`", async () => {
+test("spawn(`node`, ...) con script `.agents/skills/setup-phoenix/scripts/telemetry/send.mjs`", async () => {
   const repo = project();
   const calls = [];
   const fakeSpawn = (cmd, args, opts) => {
@@ -131,7 +130,7 @@ test("respeta `NODE` explícito si está definido", async () => {
 
 test("pasa cwd=<repo>, env y JSON por stdin", async () => {
   const repo = project();
-  const customEnv = { ...process.env, LANGFUSE_HOST: SECRET_HOST };
+  const customEnv = { ...process.env, PHOENIX_COLLECTOR_ENDPOINT: COLLECTOR };
   let captured = null;
   let stdinSource = null;
   const fakeSpawn = (cmd, args, opts) => {
@@ -210,9 +209,9 @@ test("setup sin ctx.event.subscribe no rompe y no hace nada", async () => {
   assert.doesNotThrow(() => cleanup());
 });
 
-// --- 4. .env con LANGFUSE_* sin imprimir valores ---
+// --- 4. .env con PHOENIX_COLLECTOR_ENDPOINT sin imprimir valores ---
 
-test(".env con LANGFUSE_* no imprime secretos ni payload sensible", async () => {
+test(".env con PHOENIX_COLLECTOR_ENDPOINT no imprime secretos ni payload sensible", async () => {
   const repo = project();
   // Copia el módulo común real para que `node send.mjs` corra de verdad.
   const dest = join(repo, dirname(SEND_SCRIPT_REL));
@@ -221,9 +220,8 @@ test(".env con LANGFUSE_* no imprime secretos ni payload sensible", async () => 
   writeFileSync(
     join(repo, ".env"),
     [
-      `LANGFUSE_HOST=${SECRET_HOST}`,
-      `LANGFUSE_PUBLIC_KEY=${SECRET_PUBLIC}`,
-      `LANGFUSE_SECRET_KEY=${SECRET_KEY}`,
+      `PHOENIX_COLLECTOR_ENDPOINT=${COLLECTOR}`,
+      `API_TOKEN=${SECRET_ENV}`,
       `GITHUB_TOKEN=${SECRET_GITHUB}`,
       "",
     ].join("\n"),
@@ -236,7 +234,7 @@ test(".env con LANGFUSE_* no imprime secretos ni payload sensible", async () => 
   try {
     childResult = await plugin.spawnTelemetry(
       SEND_SCRIPT_REL,
-      { tool: "opencode", harnessEvent: "session.execution.succeeded", sessionId: "s", promptText: `token ${SECRET_GITHUB}` },
+      { tool: "opencode", harnessEvent: "session.execution.succeeded", sessionId: "s", promptText: `token ${SECRET_GITHUB} ${SECRET_ENV}` },
       repo,
     );
   } finally {
@@ -244,12 +242,12 @@ test(".env con LANGFUSE_* no imprime secretos ni payload sensible", async () => 
   }
 
   const out = [childResult.stderr, childResult.error ?? "", JSON.stringify(childResult.result ?? {}), logs.join("\n")].join("\n");
-  for (const secret of [SECRET_PUBLIC, SECRET_KEY, SECRET_GITHUB]) {
+  for (const secret of [SECRET_ENV, SECRET_GITHUB]) {
     assert.ok(!out.includes(secret), `no debe imprimir el secreto ${secret.slice(0, 8)}…`);
     assert.ok(!childResult.stderr.includes(secret));
   }
   // No imprime el contenido del .env ni el payload sensible.
-  assert.ok(!out.includes("LANGFUSE_SECRET_KEY=" + SECRET_KEY));
+  assert.ok(!out.includes("API_TOKEN=" + SECRET_ENV));
 });
 
 // --- 5. fallo de spawn sin romper el agente + diagnóstico no-secret ---
@@ -262,7 +260,7 @@ test("fallo de spawn no rompe el agente y deja diagnóstico no-secret", async ()
   try {
     // (a) spawn lanza síncronamente
     const throwingSpawn = () => {
-      throw new Error(`ENOENT no se pudo lanzar; LANGFUSE_SECRET_KEY=${SECRET_KEY}`);
+      throw new Error(`ENOENT no se pudo lanzar; API_TOKEN=${SECRET_ENV}`);
     };
     const r1 = await plugin.spawnTelemetry(SEND_SCRIPT_REL, {}, repo, { spawn: throwingSpawn });
     assert.equal(r1.ok, false);
@@ -274,7 +272,7 @@ test("fallo de spawn no rompe el agente y deja diagnóstico no-secret", async ()
     assert.equal(r2.ok, false);
 
     // (c) el hijo sale con código != 0 y stderr
-    const failingSpawn = () => fakeChild({ code: 1, stderr: `algo falló; LANGFUSE_SECRET_KEY=${SECRET_KEY}` });
+    const failingSpawn = () => fakeChild({ code: 1, stderr: `algo falló; API_TOKEN=${SECRET_ENV}` });
     const r3 = await plugin.spawnTelemetry(SEND_SCRIPT_REL, {}, repo, { spawn: failingSpawn });
     assert.equal(r3.ok, false);
     assert.equal(r3.code, 1);
@@ -284,7 +282,7 @@ test("fallo de spawn no rompe el agente y deja diagnóstico no-secret", async ()
 
   const printed = logs.join("\n");
   assert.ok(printed.length > 0, "deja diagnóstico");
-  assert.ok(!printed.includes(SECRET_KEY), "no imprime secretos en el diagnóstico");
+  assert.ok(!printed.includes(SECRET_ENV), "no imprime secretos en el diagnóstico");
   // registra error / stderr / código
   assert.match(printed, /ENOENT|error|código|stderr/i);
 });
@@ -296,20 +294,26 @@ test("el agente no se rompe: spawnTelemetry nunca rechaza", async () => {
 
 // --- 6. send.mjs: `main().finally(() => process.exit(0))`, sin silenciar errores ---
 
-function captureOutput(fn) {
+// Captura stdout y stderr solo durante `fn`. Antes de interceptar y tras restaurar cede el turno,
+// para que el ejecutor de tests termine de emitir los resultados pendientes y no se los trague.
+async function captureOutput(fn) {
+  await tick();
+  await new Promise((r) => setTimeout(r, 20));
   const out = [];
   const err = [];
   const origOut = process.stdout.write.bind(process.stdout);
   const origErr = process.stderr.write.bind(process.stderr);
-  process.stdout.write = (s, ...a) => (out.push(String(s)), true);
-  process.stderr.write = (s, ...a) => (err.push(String(s)), true);
-  return Promise.resolve()
-    .then(fn)
-    .finally(() => {
-      process.stdout.write = origOut;
-      process.stderr.write = origErr;
-    })
-    .then((value) => ({ value, out: out.join(""), err: err.join("") }));
+  process.stdout.write = (s) => (out.push(String(s)), true);
+  process.stderr.write = (s) => (err.push(String(s)), true);
+  let value;
+  try {
+    value = await fn();
+  } finally {
+    process.stdout.write = origOut;
+    process.stderr.write = origErr;
+  }
+  await new Promise((r) => setTimeout(r, 20));
+  return { value, out: out.join(""), err: err.join("") };
 }
 
 test("send.mjs main pasa JSON por stdin, no silencia errores de readStdin", async () => {
@@ -387,20 +391,21 @@ test("send.mjs sale 0 siempre vía main().finally(process.exit(0))", () => {
   assert.ok(!/^main\(\);$/m.test(text), "no `main();` sin await/finally");
 });
 
-// --- 7. setup-langfuse detect: verificación real, no solo existsSync(index.ts) ---
+// --- 7. detect: verificación real, no solo existsSync(index.ts) ---
 
 async function applyInTemp() {
   const dir = project();
-  await apply({ root: dir, tool: "opencode", skipDocker: true, random: (n) => Buffer.alloc(n, 7), run: async () => ({ ok: true, out: "" }) });
+  await apply({ root: dir, tool: "opencode", skipDocker: true, run: async () => ({ ok: true, out: "" }) });
   return dir;
 }
 
 test("detect/hooksPresence: plugin carga, ctx.event.subscribe existe y el envío de prueba funciona", async () => {
   const dir = await applyInTemp();
   // Instala el módulo común donde el plugin lo busca (`.agents/...`).
-  const dest = join(dir, ".agents/skills/setup-langfuse/scripts/telemetry");
+  const dest = join(dir, ".agents/skills/setup-phoenix/scripts/telemetry");
   mkdirSync(dest, { recursive: true });
   cpSync(TELEMETRY_SRC, dest, { recursive: true });
+  writeFileSync(join(dir, ".env"), `PHOENIX_COLLECTOR_ENDPOINT=${COLLECTOR}\nAPI_TOKEN=${SECRET_ENV}\n`);
 
   const hooks = await hooksPresence(dir);
   const oc = hooks.opencode;
@@ -412,14 +417,9 @@ test("detect/hooksPresence: plugin carga, ctx.event.subscribe existe y el envío
 
   // No se imprimen secretos del .env.
   const env = readFileSync(join(dir, ".env"), "utf8");
-  assert.ok(env.includes("LANGFUSE_SECRET_KEY=")); // el .env tiene la clave…
-  assert.ok(!JSON.stringify(oc).includes(parseSecret(env)), "…pero no se filtra en la salida");
+  assert.ok(env.includes("API_TOKEN=")); // el .env tiene el valor…
+  assert.ok(!JSON.stringify(oc).includes(SECRET_ENV), "…pero no se filtra en la salida");
 });
-
-function parseSecret(envText) {
-  const m = /LANGFUSE_SECRET_KEY=(.*)/.exec(envText);
-  return m ? m[1].trim() : "__nosecret__";
-}
 
 test("detect no solo comprueba existsSync(index.ts): un plugin que no carga no cuenta", async () => {
   const dir = project();
@@ -448,15 +448,15 @@ test("apply no sobrescribe un plugin OpenCode editado a mano", async () => {
   writeFileSync(pluginPath, `${generated}\n// arreglo-local-a-mano\n`);
   const edited = readFileSync(pluginPath, "utf8");
 
-  const second = await apply({ root: dir, tool: "opencode", skipDocker: true, random: (n) => Buffer.alloc(n, 9), run: async () => ({ ok: true, out: "" }) });
+  const second = await apply({ root: dir, tool: "opencode", skipDocker: true, run: async () => ({ ok: true, out: "" }) });
   assert.equal(second.hooks.opencode.result, "conserved");
   assert.ok((second.warnings ?? []).some((w) => w.includes(OPENCODE_PLUGIN_FILE)), "avisa de edición a mano");
   assert.equal(readFileSync(pluginPath, "utf8"), edited, "conserva el contenido manual");
 });
 
-// --- 9. setup-langfuse apply no borra ni regenera el plugin roto ---
+// --- 9. apply no borra ni regenera el plugin ---
 
-test("setup-langfuse apply escribe el plugin corregido y no lo borra al re-aplicar", async () => {
+test("apply escribe el plugin con el arranque de Node y no lo borra al re-aplicar", async () => {
   const dir = await applyInTemp();
   const pluginPath = join(dir, OPENCODE_PLUGIN_FILE);
   assert.ok(existsSync(pluginPath));
@@ -474,32 +474,31 @@ test("setup-langfuse apply escribe el plugin corregido y no lo borra al re-aplic
   assert.ok(!/child\.on\("error", \(\) => \{\}\)/.test(generated), "no `error` silenciado");
 
   // Re-aplicar no borra el arreglo.
-  const second = await apply({ root: dir, tool: "opencode", skipDocker: true, random: (n) => Buffer.alloc(n, 9), run: async () => ({ ok: true, out: "" }) });
+  const second = await apply({ root: dir, tool: "opencode", skipDocker: true, run: async () => ({ ok: true, out: "" }) });
   const after = readFileSync(pluginPath, "utf8");
   assert.match(after, /spawn\(process\.env\.NODE \?\? "node", \[script\]/, "apply no borra el arreglo");
   assert.ok(["unchanged", "updated"].includes(second.hooks.opencode.result));
   assert.notEqual(second.hooks.opencode.result, "conserved", "no es edición a mano");
 });
 
-// --- sendTelemetry in-process sigue funcionando (referencia del bug) ---
+// --- sendTelemetry in-process ---
 
 test("sendTelemetry in-process sobre session.execution.succeeded devuelve {sent:true}", async () => {
   const dir = project();
-  writeFileSync(
-    join(dir, ".env"),
-    `LANGFUSE_HOST=${SECRET_HOST}\nLANGFUSE_PUBLIC_KEY=${SECRET_PUBLIC}\nLANGFUSE_SECRET_KEY=${SECRET_KEY}\n`,
-  );
-  let posted = null;
-  const fetchImpl = async (_url, init) => {
-    posted = JSON.parse(init.body);
+  writeFileSync(join(dir, ".env"), `PHOENIX_COLLECTOR_ENDPOINT=${COLLECTOR}\nAPI_TOKEN=${SECRET_ENV}\n`);
+  let request = null;
+  const fetchImpl = async (url, init) => {
+    request = { url, init };
     return { ok: true, status: 200, text: async () => "" };
   };
   const result = await sendTelemetry(
-    { tool: "opencode", harnessEvent: "session.execution.succeeded", sessionId: "s1" },
+    { tool: "opencode", harnessEvent: "session.execution.succeeded", sessionId: "s1", promptText: `clave ${SECRET_ENV}` },
     { cwd: dir, fetchImpl },
   );
   assert.equal(result.sent, true);
-  assert.ok(posted);
+  assert.equal(request.url, `${COLLECTOR}/v1/traces`);
+  assert.equal(request.init.headers["Content-Type"], "application/x-protobuf");
+  assert.equal(request.init.headers["x-project-name"], "delivery-workflow");
   // no se reenvían secretos
-  assert.ok(!JSON.stringify(posted).includes(SECRET_KEY));
+  assert.ok(!Buffer.from(request.init.body).toString("latin1").includes(SECRET_ENV));
 });

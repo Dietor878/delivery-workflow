@@ -1,45 +1,41 @@
 #!/usr/bin/env node
-// Evaluación: datasets (manuales o desde trazas), juez configurable y experimento en Langfuse.
-import { randomBytes } from "node:crypto";
+// Evaluación: datasets (manuales o desde trazas), juez configurable y experimento en Phoenix local.
+// Los ficheros de .phoenix/datasets/ son la fuente; con Phoenix arriba se sincronizan por su API REST.
+// Solo módulos node:*. Phoenix corre sin autenticación en 127.0.0.1: las peticiones no llevan credenciales.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { langfuseConfig, readEnvText, readProjectEnv } from "./telemetry/env.mjs";
+import { readEnvText, readProjectEnv, phoenixConfig } from "./telemetry/env.mjs";
 import { maskSecrets } from "./telemetry/mask.mjs";
-import { postOtlp } from "./telemetry/otlp.mjs";
+import { PhoenixSpansError, assertPhoenixUp, listSpans, selectTrace, spansToTraces } from "./phoenix-spans.mjs";
 
-export class EvalLangfuseError extends Error {
+export class EvalPhoenixError extends Error {
   constructor(message, code = 1) {
     super(message);
     this.code = code;
   }
 }
 
-export const DATASETS_DIR = join(".langfuse", "datasets");
-export const JUDGE_BASE_URL_KEY = "LANGFUSE_JUDGE_BASE_URL";
-export const JUDGE_API_KEY_KEY = "LANGFUSE_JUDGE_API_KEY";
-export const JUDGE_MODEL_KEY = "LANGFUSE_JUDGE_MODEL";
-export const SCORES_PATH = "/api/public/scores";
-// Langfuse v4 events_only usa v2 observations; se mantiene fallback legacy para v3.
-export const TRACES_PATH = "/api/public/v2/observations";
-export const LEGACY_TRACES_PATH = "/api/public/traces";
-export const DATASETS_API = "/api/public/datasets";
-export const DATASETS_V2_API = "/api/public/v2/datasets";
-export const DATASET_ITEMS_API = "/api/public/dataset-items";
+export const DATASETS_DIR = join(".phoenix", "datasets");
+export const JUDGE_BASE_URL_KEY = "PHOENIX_JUDGE_BASE_URL";
+export const JUDGE_API_KEY_KEY = "PHOENIX_JUDGE_API_KEY";
+export const JUDGE_MODEL_KEY = "PHOENIX_JUDGE_MODEL";
+export const JUDGE_NAME = "delivery-workflow-judge";
+export const DATASETS_API = "/v1/datasets";
+export const DATASETS_UPLOAD_API = "/v1/datasets/upload";
+export const EXPERIMENT_EVALUATIONS_API = "/v1/experiment_evaluations";
+export const SPAN_ANNOTATIONS_API = "/v1/span_annotations";
+export const PHOENIX_TIMEOUT_MS = 10000;
 
 export const USAGE = [
   "Uso: eval.mjs <upsert-dataset|add-item|run> [opciones]",
-  "  upsert-dataset  Crea o actualiza un dataset local y lo sincroniza con Langfuse si hay LANGFUSE_HOST y claves.",
-  "  add-item        Añade un ítem (manual o desde una traza Langfuse) y lo sincroniza con Langfuse si procede.",
+  "  upsert-dataset  Crea o actualiza un dataset local y lo sincroniza con Phoenix si PHOENIX_COLLECTOR_ENDPOINT responde.",
+  "  add-item        Añade un ítem (manual o desde una traza de Phoenix) y lo sincroniza con Phoenix si procede.",
   "  run             Ejecuta el juez configurable sobre el dataset y registra el experimento.",
-  "Opciones comunes: --root RUTA  --name NOMBRE  --no-langfuse-sync",
+  "Opciones comunes: --root RUTA  --name NOMBRE  --no-phoenix-sync",
   "add-item: --input TEXTO  --expected TEXTO  --actual TEXTO  --trace-id ID  --id ID",
-  "run: --experiment NOMBRE  --judge-base-url URL  --judge-api-key CLAVE  --model NOMBRE  --ollama-host URL  --no-langfuse-scores",
+  "run: --experiment NOMBRE  --judge-base-url URL  --judge-api-key CLAVE  --model NOMBRE  --ollama-host URL",
 ].join("\n");
-
-function basicAuth(publicKey, secretKey) {
-  return `Basic ${Buffer.from(`${publicKey}:${secretKey}`, "utf8").toString("base64")}`;
-}
 
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
@@ -57,8 +53,7 @@ export function parseArgs(argv) {
     judgeApiKey: null,
     ollamaHost: null,
     model: null,
-    noLangfuseScores: false,
-    noLangfuseSync: false,
+    noPhoenixSync: false,
     description: null,
   };
   for (let i = 0; i < rest.length; i++) {
@@ -66,7 +61,7 @@ export function parseArgs(argv) {
     const need = (flag) => {
       const value = rest[++i];
       if (value === undefined || value === "" || value.startsWith("--")) {
-        throw new EvalLangfuseError(`${flag} necesita un valor.`, 2);
+        throw new EvalPhoenixError(`${flag} necesita un valor.`, 2);
       }
       return value;
     };
@@ -83,9 +78,8 @@ export function parseArgs(argv) {
     else if (a === "--ollama-host") opts.ollamaHost = need(a);
     else if (a === "--model") opts.model = need(a);
     else if (a === "--description") opts.description = need(a);
-    else if (a === "--no-langfuse-scores") opts.noLangfuseScores = true;
-    else if (a === "--no-langfuse-sync") opts.noLangfuseSync = true;
-    else throw new EvalLangfuseError(`Argumento desconocido: ${a}\n${USAGE}`, 2);
+    else if (a === "--no-phoenix-sync") opts.noPhoenixSync = true;
+    else throw new EvalPhoenixError(`Argumento desconocido: ${a}\n${USAGE}`, 2);
   }
   return opts;
 }
@@ -113,23 +107,30 @@ export function judgeConfig(cwd = process.cwd()) {
 
 export function ensureJudgeConfig({ model, baseUrl }) {
   if (!model) {
-    throw new EvalLangfuseError(
-      "Falta LANGFUSE_JUDGE_MODEL (o --model). Configura el modelo del juez; no hay valor por defecto.",
+    throw new EvalPhoenixError(
+      `Falta ${JUDGE_MODEL_KEY} (o --model). Configura el modelo del juez; no hay valor por defecto.`,
       2,
     );
   }
   if (!baseUrl) {
-    throw new EvalLangfuseError(
-      "Falta LANGFUSE_JUDGE_BASE_URL (o --judge-base-url). Indica el punto de acceso compatible con OpenAI del proveedor.",
+    throw new EvalPhoenixError(
+      `Falta ${JUDGE_BASE_URL_KEY} (o --judge-base-url). Indica el punto de acceso compatible con OpenAI del proveedor.`,
       2,
     );
   }
   return { model, baseUrl: baseUrl.replace(/\/$/, "") };
 }
 
+function safeFileName(name) {
+  return String(name).replace(/[^A-Za-z0-9._-]+/g, "-");
+}
+
 export function datasetPath(root, name) {
-  const safe = String(name).replace(/[^A-Za-z0-9._-]+/g, "-");
-  return join(root, DATASETS_DIR, `${safe}.json`);
+  return join(root, DATASETS_DIR, `${safeFileName(name)}.json`);
+}
+
+export function experimentPath(root, name) {
+  return join(root, DATASETS_DIR, "experiments", `${safeFileName(name)}.json`);
 }
 
 export function loadDataset(root, name) {
@@ -146,7 +147,7 @@ export function saveDataset(root, dataset) {
 }
 
 export function upsertDatasetLocal({ root, name, description = null }) {
-  if (!name) throw new EvalLangfuseError("Falta --name del dataset.", 2);
+  if (!name) throw new EvalPhoenixError("Falta --name del dataset.", 2);
   const existing = loadDataset(root, name);
   const dataset = existing ?? {
     name,
@@ -160,9 +161,19 @@ export function upsertDatasetLocal({ root, name, description = null }) {
   return { result: existing ? "updated" : "created", path, dataset };
 }
 
-export function addItemLocal({ root, name, input, expected, actual = null, id = null, source = "manual", traceId = null }) {
-  if (!name) throw new EvalLangfuseError("Falta --name del dataset.", 2);
-  if (input == null || input === "") throw new EvalLangfuseError("Falta --input (o --trace-id).", 2);
+export function addItemLocal({
+  root,
+  name,
+  input,
+  expected,
+  actual = null,
+  id = null,
+  source = "manual",
+  traceId = null,
+  spanId = null,
+}) {
+  if (!name) throw new EvalPhoenixError("Falta --name del dataset.", 2);
+  if (input == null || input === "") throw new EvalPhoenixError("Falta --input (o --trace-id).", 2);
   let dataset = loadDataset(root, name);
   if (!dataset) {
     dataset = upsertDatasetLocal({ root, name }).dataset;
@@ -174,6 +185,7 @@ export function addItemLocal({ root, name, input, expected, actual = null, id = 
     actual: actual == null ? null : String(actual),
     source,
     traceId: traceId || null,
+    spanId: spanId || null,
     createdAt: new Date().toISOString(),
   };
   const idx = dataset.items.findIndex((x) => x.id === item.id);
@@ -184,38 +196,31 @@ export function addItemLocal({ root, name, input, expected, actual = null, id = 
   return { result: idx >= 0 ? "updated" : "added", path, item, dataset };
 }
 
-export async function langfuseRequest(
+/**
+ * Petición JSON a la API REST de Phoenix. Sin cabecera de autenticación.
+ * Un fallo de red lanza EvalPhoenixError; un HTTP no 2xx se devuelve con `ok: false`.
+ */
+export async function phoenixRequest(
   path,
-  { host, publicKey, secretKey, method = "GET", body = null, fetchImpl = globalThis.fetch, query } = {},
+  { host, method = "GET", body = null, query, fetchImpl = globalThis.fetch, timeoutMs = PHOENIX_TIMEOUT_MS } = {},
 ) {
-  if (!host) throw new EvalLangfuseError("Falta LANGFUSE_HOST.", 1);
-  if (!publicKey || !secretKey) {
-    throw new EvalLangfuseError("Faltan LANGFUSE_PUBLIC_KEY o LANGFUSE_SECRET_KEY.", 1);
-  }
-  const base = host.replace(/\/$/, "");
+  if (!host) throw new EvalPhoenixError("Falta PHOENIX_COLLECTOR_ENDPOINT.", 1);
+  const base = host.replace(/\/+$/, "");
   const url = new URL(`${base}${path.startsWith("/") ? path : `/${path}`}`);
-  if (query) {
-    for (const [k, v] of Object.entries(query)) {
-      if (v == null || v === "") continue;
-      url.searchParams.set(k, String(v));
-    }
+  for (const [k, v] of Object.entries(query ?? {})) {
+    if (v == null || v === "") continue;
+    url.searchParams.set(k, String(v));
   }
   let res;
   try {
     res = await fetchImpl(url.toString(), {
       method,
-      headers: {
-        Authorization: basicAuth(publicKey, secretKey),
-        Accept: "application/json",
-        ...(body ? { "Content-Type": "application/json" } : {}),
-      },
+      headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
-    throw new EvalLangfuseError(
-      `Langfuse no responde en ${base}. Arranca setup-langfuse apply. (${e.message})`,
-      1,
-    );
+    throw new EvalPhoenixError(`Phoenix no responde en ${base}. Arranca el monitoreo con setup-phoenix apply. (${e.message})`, 1);
   }
   const text = await res.text();
   let parsed = null;
@@ -227,111 +232,107 @@ export async function langfuseRequest(
   return { ok: res.ok, status: res.status, body: parsed, url: url.toString() };
 }
 
-export async function fetchTraceForItem(traceId, config, fetchImpl = globalThis.fetch) {
-  const res = await langfuseRequest(TRACES_PATH, {
-    ...config,
-    fetchImpl,
-    query: {
-      traceId,
-      fields: "core,basic,time,io,metadata,model,usage,metrics,trace_context",
-      limit: 1000,
-    },
-  });
-  let body = res.body;
-  if (!res.ok || !body) {
-    const legacy = await langfuseRequest(`${LEGACY_TRACES_PATH}/${encodeURIComponent(traceId)}`, { ...config, fetchImpl });
-    if (legacy.ok && legacy.body) body = legacy.body;
-    else if (!res.ok) throw new EvalLangfuseError(`No se pudo leer la traza ${traceId} (HTTP ${res.status}).`, 1);
-  }
-  const observations = Array.isArray(body?.data)
-    ? body.data
-    : Array.isArray(body)
-      ? body
-      : body && typeof body === "object"
-        ? [body]
-        : [];
-  const root = observations.find((o) => o.isRootObservation) ?? observations[0] ?? {};
-  const t = { ...root, observations };
-  const input =
-    typeof t.input === "string"
-      ? t.input
-      : t.input != null
-        ? JSON.stringify(t.input)
-        : typeof t.name === "string"
-          ? t.name
-          : JSON.stringify({ id: t.traceId ?? t.id, metadata: t.metadata ?? {} });
-  const expected = typeof t.output === "string" ? t.output : t.output != null ? JSON.stringify(t.output) : "";
-  return { input, expected, raw: t };
+function textOf(value) {
+  if (value == null || value === "") return "";
+  return typeof value === "string" ? value : JSON.stringify(value);
 }
 
 /**
- * Sincroniza el dataset local con Langfuse local. Sin LANGFUSE_HOST (o sin
- * claves) no hace nada y el dataset sigue sirviendo en local.
- * Contrato verificado contra el OpenAPI de Langfuse: POST
- * /api/public/v2/datasets y POST /api/public/dataset-items.
+ * Construye el caso (entrada y salida esperada) de una traza de Phoenix, leída con el mismo
+ * lector de spans que /report-feedback. Toma el primer span con encargo y salida; sin él, el
+ * primero con encargo; sin encargo, el nombre de la traza.
  */
-export async function syncDatasetToLangfuse({ root, name, fetchImpl = globalThis.fetch }) {
+export async function fetchTraceForItem(traceId, config, fetchImpl = globalThis.fetch) {
+  const host = config?.host;
+  if (!host) throw new EvalPhoenixError("Falta PHOENIX_COLLECTOR_ENDPOINT para leer la traza.", 1);
+  let trace;
+  try {
+    await assertPhoenixUp({ host }, { fetchImpl });
+    const { spans } = await listSpans({ host, traceId, limit: 1000, maxPages: 5, fetchImpl });
+    trace = selectTrace(spansToTraces(spans), traceId);
+  } catch (e) {
+    if (e instanceof PhoenixSpansError) throw new EvalPhoenixError(e.message, e.code ?? 1);
+    throw e;
+  }
+  const attr = (span, key) => textOf(span.attributes?.[key]);
+  const both = trace.spans.find((s) => attr(s, "input.value") && attr(s, "output.value"));
+  const withInput = both ?? trace.spans.find((s) => attr(s, "input.value"));
+  const span = withInput ?? trace.spans.find((s) => !s.parent_id) ?? trace.spans[0];
+  return {
+    input: attr(span, "input.value") || trace.name || traceId,
+    expected: attr(span, "output.value"),
+    spanId: span?.context?.span_id ?? null,
+    raw: trace,
+  };
+}
+
+function datasetPayload(dataset, envText, action) {
+  const items = dataset.items;
+  const payload = {
+    action,
+    name: dataset.name,
+    description: dataset.description || "",
+    inputs: items.map((item) => ({ text: maskSecrets(item.input, envText) })),
+    outputs: items.map((item) => ({ text: maskSecrets(item.expected ?? "", envText) })),
+    metadata: items.map((item) => ({
+      source: item.source,
+      itemId: item.id,
+      actual: item.actual ? maskSecrets(item.actual, envText) : "",
+    })),
+    example_ids: items.map((item) => item.id),
+  };
+  const spanIds = items.map((item) => item.spanId || null);
+  if (spanIds.some(Boolean)) payload.span_ids = spanIds;
+  return payload;
+}
+
+/**
+ * Sincroniza el dataset local con Phoenix. Sin PHOENIX_COLLECTOR_ENDPOINT, con Phoenix caído o con un
+ * rechazo, no lanza: devuelve `synced: false` con el motivo y el dataset sigue sirviendo en local.
+ * El `id` de cada ítem local es el `id` del ejemplo en Phoenix.
+ */
+export async function syncDatasetToPhoenix({ root, name, fetchImpl = globalThis.fetch }) {
   const dataset = loadDataset(root, name);
   if (!dataset) {
-    throw new EvalLangfuseError(`No existe el dataset local ${name}. Usa upsert-dataset.`, 1);
+    throw new EvalPhoenixError(`No existe el dataset local ${name}. Usa upsert-dataset.`, 1);
   }
-  const config = langfuseConfig(root);
+  const config = phoenixConfig(root);
   if (!config.enabled) {
-    return { synced: false, reason: "LANGFUSE_HOST ausente", dataset: dataset.name, items: 0 };
+    return { synced: false, reason: "PHOENIX_COLLECTOR_ENDPOINT ausente", dataset: dataset.name, items: 0 };
   }
-  if (!config.publicKey || !config.secretKey) {
-    throw new EvalLangfuseError("Faltan LANGFUSE_PUBLIC_KEY o LANGFUSE_SECRET_KEY para sincronizar el dataset.", 1);
+  if (!dataset.items.length) {
+    return { synced: false, reason: "el dataset no tiene ítems", dataset: dataset.name, items: 0 };
   }
-
   const envText = readEnvText(root);
-  const created = await langfuseRequest(DATASETS_V2_API, {
-    ...config,
-    method: "POST",
-    body: {
-      name: dataset.name,
-      description: dataset.description || "",
-      metadata: { source: "delivery-workflow" },
-    },
-    fetchImpl,
-  });
-  if (!created.ok) {
-    throw new EvalLangfuseError(
-      `Langfuse rechazó el dataset ${dataset.name} (HTTP ${created.status}).`,
-      1,
-    );
-  }
-
-  let items = 0;
-  for (const item of dataset.items) {
-    const langfuseId = `${dataset.name}--${item.id}`.slice(0, 255);
-    const posted = await langfuseRequest(DATASET_ITEMS_API, {
-      ...config,
+  try {
+    await assertPhoenixUp({ host: config.host }, { fetchImpl });
+    const listed = await phoenixRequest(DATASETS_API, { host: config.host, query: { name: dataset.name }, fetchImpl });
+    if (!listed.ok) {
+      return { synced: false, reason: `Phoenix rechazó la lista de datasets (HTTP ${listed.status})`, dataset: dataset.name, items: 0 };
+    }
+    const found = (Array.isArray(listed.body?.data) ? listed.body.data : []).find((d) => d.name === dataset.name);
+    const posted = await phoenixRequest(DATASETS_UPLOAD_API, {
+      host: config.host,
       method: "POST",
-      body: {
-        datasetName: dataset.name,
-        id: langfuseId,
-        input: { text: maskSecrets(item.input, envText) },
-        expectedOutput: item.expected ? { text: maskSecrets(item.expected, envText) } : {},
-        metadata: {
-          source: item.source,
-          itemId: item.id,
-          actual: item.actual ? maskSecrets(item.actual, envText) : "",
-        },
-        ...(item.traceId ? { sourceTraceId: item.traceId } : {}),
-      },
+      query: { sync: "true" },
+      body: datasetPayload(dataset, envText, found ? "update" : "create"),
       fetchImpl,
     });
     if (!posted.ok) {
-      throw new EvalLangfuseError(
-        `Langfuse rechazó el ítem ${item.id} del dataset ${dataset.name} (HTTP ${posted.status}).`,
-        1,
-      );
+      return { synced: false, reason: `Phoenix rechazó el dataset ${dataset.name} (HTTP ${posted.status})`, dataset: dataset.name, items: 0 };
     }
-    item.langfuseItemId = posted.body?.id ?? langfuseId;
-    items += 1;
+    return {
+      synced: true,
+      dataset: dataset.name,
+      id: posted.body?.data?.dataset_id ?? found?.id ?? null,
+      items: dataset.items.length,
+    };
+  } catch (e) {
+    if (e instanceof EvalPhoenixError || e instanceof PhoenixSpansError) {
+      return { synced: false, reason: e.message, dataset: dataset.name, items: 0 };
+    }
+    throw e;
   }
-  saveDataset(root, dataset);
-  return { synced: true, dataset: dataset.name, id: created.body?.id ?? null, items };
 }
 
 export function buildJudgePrompt({ input, expected, actual }) {
@@ -360,9 +361,7 @@ export function parseJudgeResponse(text) {
   }
 }
 
-export async function callJudge(
-  { model, prompt, baseUrl, apiKey = "", fetchImpl = globalThis.fetch } = {},
-) {
+export async function callJudge({ model, prompt, baseUrl, apiKey = "", fetchImpl = globalThis.fetch } = {}) {
   const config = ensureJudgeConfig({ model, baseUrl });
   const headers = { "Content-Type": "application/json", Accept: "application/json" };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
@@ -381,11 +380,11 @@ export async function callJudge(
       }),
     });
   } catch (e) {
-    throw new EvalLangfuseError(`Fallo al llamar al juez en ${config.baseUrl}: ${e.message}`, 1);
+    throw new EvalPhoenixError(`Fallo al llamar al juez en ${config.baseUrl}: ${e.message}`, 1);
   }
   if (!res.ok) {
     const t = await res.text();
-    throw new EvalLangfuseError(`Juez HTTP ${res.status}: ${t.slice(0, 200)}`, 1);
+    throw new EvalPhoenixError(`Juez HTTP ${res.status}: ${t.slice(0, 200)}`, 1);
   }
   const body = await res.json();
   const content = body.choices?.[0]?.message?.content ?? "";
@@ -406,75 +405,113 @@ export function experimentContract({ name, model, datasetName, results }) {
   };
 }
 
-function otlpAttrs(map) {
-  return Object.entries(map)
-    .filter(([, v]) => v != null)
-    .map(([key, v]) => {
-      if (typeof v === "number" && Number.isFinite(v)) {
-        return { key, value: Number.isInteger(v) ? { intValue: String(v) } : { doubleValue: v } };
-      }
-      return { key, value: { stringValue: String(v) } };
-    });
+function saveExperiment(root, contract) {
+  const path = experimentPath(root, contract.name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(contract, null, 2)}\n`);
+  return path;
 }
 
 /**
- * Experimento en Langfuse sin SDK ni runner: una traza por ítem con los
- * atributos OTEL que Langfuse usa para sintetizar el experimento.
- * Verificado contra la guía de experiments-via-opentelemetry de Langfuse.
+ * Registra el experimento en Phoenix: sincroniza el dataset, crea el experimento sobre su última versión,
+ * una ejecución por ítem y la puntuación del juez con su motivo como evaluación de la ejecución
+ * (`result.score` y `result.explanation`). Si el ítem viene de una traza, la puntuación también
+ * queda como anotación del span de origen. Nunca lanza por Phoenix: devuelve `{ synced: false, reason }`.
  */
-export function buildExperimentOtlpExport({ experiment, datasetName, results, judge, description = "" }) {
-  const now = BigInt(Date.now()) * 1_000_000n;
-  const refs = [];
-  const spans = results.map((r) => {
-    const traceId = randomBytes(16).toString("hex");
-    const spanId = randomBytes(8).toString("hex");
-    return {
-      traceId,
-      spanId,
-      name: "experiment-item",
-      kind: 1,
-      startTimeUnixNano: String(now),
-      endTimeUnixNano: String(now + 1_000_000n),
-      attributes: otlpAttrs({
-        "langfuse.experiment.id": experiment.name,
-        "langfuse.experiment.name": experiment.name,
-        "langfuse.experiment.dataset.id": datasetName,
-        "langfuse.experiment.description": description,
-        "langfuse.experiment.metadata.judgeModel": judge,
-        "langfuse.experiment.item.id": r.itemId,
-        "langfuse.experiment.item.root_observation_id": spanId,
-        "langfuse.experiment.item.expected_output": JSON.stringify({ text: r.expected ?? "" }),
-        "langfuse.observation.input": JSON.stringify({ text: r.input ?? "" }),
-        "langfuse.observation.output": JSON.stringify({ text: r.actual ?? "" }),
-        "langfuse.observation.name": "delivery-workflow-judge",
-        "langfuse.environment": "experiment",
-        "langfuse.observation.metadata.experiment": experiment.name,
-        "langfuse.observation.metadata.dataset": datasetName,
-        "langfuse.observation.metadata.itemId": r.itemId,
-        "gen_ai.request.model": judge,
-      }),
-      status: { code: 1 },
-    };
-  });
-  results.forEach((r, i) => {
-    refs.push({ itemId: r.itemId, traceId: spans[i].traceId, spanId: spans[i].spanId });
-  });
-  return {
-    body: {
-      resourceSpans: [
-        {
-          resource: { attributes: otlpAttrs({ "service.name": "delivery-workflow-eval" }) },
-          scopeSpans: [
-            {
-              scope: { name: "delivery-workflow.setup-langfuse.eval", version: "1" },
-              spans,
-            },
-          ],
+export async function syncExperimentToPhoenix({ root, contract, judge, fetchImpl = globalThis.fetch }) {
+  const config = phoenixConfig(root);
+  if (!config.enabled) return { synced: false, reason: "PHOENIX_COLLECTOR_ENDPOINT ausente" };
+  const reject = (what, res) => ({ synced: false, reason: `Phoenix rechazó ${what} (HTTP ${res.status})` });
+  try {
+    const dataset = await syncDatasetToPhoenix({ root, name: contract.dataset, fetchImpl });
+    if (!dataset.synced) return { synced: false, reason: dataset.reason };
+
+    const created = await phoenixRequest(`${DATASETS_API}/${encodeURIComponent(dataset.id)}/experiments`, {
+      host: config.host,
+      method: "POST",
+      body: {
+        name: contract.name,
+        description: `Juez ${judge}`,
+        metadata: { judgeModel: judge, source: "delivery-workflow" },
+      },
+      fetchImpl,
+    });
+    if (!created.ok) return reject(`el experimento ${contract.name}`, created);
+    const experimentId = created.body?.data?.id;
+
+    // Las ejecuciones se identifican con el id global (`node_id`) del ejemplo, no con el id del ítem.
+    const examples = await phoenixRequest(`${DATASETS_API}/${encodeURIComponent(dataset.id)}/examples`, {
+      host: config.host,
+      fetchImpl,
+    });
+    if (!examples.ok) return reject(`la lista de ejemplos de ${contract.dataset}`, examples);
+    const exampleNodeIds = new Map(
+      (Array.isArray(examples.body?.data?.examples) ? examples.body.data.examples : []).map((x) => [x.id, x.node_id]),
+    );
+
+    let runs = 0;
+    let annotated = 0;
+    for (const r of contract.results) {
+      const exampleId = exampleNodeIds.get(r.itemId);
+      if (!exampleId) return { synced: false, reason: `Phoenix no tiene el ejemplo del ítem ${r.itemId}`, experimentId, runs };
+      const run = await phoenixRequest(`/v1/experiments/${encodeURIComponent(experimentId)}/runs`, {
+        host: config.host,
+        method: "POST",
+        body: {
+          dataset_example_id: exampleId,
+          output: { text: r.actual ?? "" },
+          repetition_number: 1,
+          start_time: r.startedAt,
+          end_time: r.endedAt,
         },
-      ],
-    },
-    refs,
-  };
+        fetchImpl,
+      });
+      if (!run.ok) return { ...reject(`la ejecución del ítem ${r.itemId}`, run), experimentId, runs };
+      runs += 1;
+
+      const evaluation = await phoenixRequest(EXPERIMENT_EVALUATIONS_API, {
+        host: config.host,
+        method: "POST",
+        body: {
+          experiment_run_id: run.body?.data?.id,
+          name: JUDGE_NAME,
+          annotator_kind: "LLM",
+          start_time: r.endedAt,
+          end_time: r.endedAt,
+          result: { score: r.score, explanation: r.reason },
+          metadata: { judgeModel: judge, itemId: r.itemId },
+        },
+        fetchImpl,
+      });
+      if (!evaluation.ok) return { ...reject(`la puntuación del ítem ${r.itemId}`, evaluation), experimentId, runs };
+
+      if (r.spanId) {
+        const annotation = await phoenixRequest(SPAN_ANNOTATIONS_API, {
+          host: config.host,
+          method: "POST",
+          query: { sync: "true" },
+          body: {
+            data: [
+              {
+                span_id: r.spanId,
+                name: JUDGE_NAME,
+                annotator_kind: "LLM",
+                identifier: `${contract.name}:${r.itemId}`.slice(0, 255),
+                result: { score: r.score, explanation: r.reason },
+                metadata: { experiment: contract.name, dataset: contract.dataset, judgeModel: judge },
+              },
+            ],
+          },
+          fetchImpl,
+        });
+        if (annotation.ok) annotated += 1;
+      }
+    }
+    return { synced: true, datasetId: dataset.id, experimentId, runs, spanAnnotations: annotated };
+  } catch (e) {
+    if (e instanceof EvalPhoenixError || e instanceof PhoenixSpansError) return { synced: false, reason: e.message };
+    throw e;
+  }
 }
 
 export async function runExperiment({
@@ -484,14 +521,14 @@ export async function runExperiment({
   model = null,
   judgeBaseUrl = null,
   judgeApiKey = null,
-  noLangfuseScores = false,
+  noPhoenixSync = false,
   fetchImpl = globalThis.fetch,
   actualResolver = null,
 }) {
-  if (!datasetName) throw new EvalLangfuseError("Falta --name del dataset.", 2);
+  if (!datasetName) throw new EvalPhoenixError("Falta --name del dataset.", 2);
   const dataset = loadDataset(root, datasetName);
-  if (!dataset) throw new EvalLangfuseError(`No existe el dataset local ${datasetName}. Usa upsert-dataset.`, 1);
-  if (!dataset.items.length) throw new EvalLangfuseError(`El dataset ${datasetName} no tiene ítems.`, 1);
+  if (!dataset) throw new EvalPhoenixError(`No existe el dataset local ${datasetName}. Usa upsert-dataset.`, 1);
+  if (!dataset.items.length) throw new EvalPhoenixError(`El dataset ${datasetName} no tiene ítems.`, 1);
 
   const config = judgeConfig(root);
   const judge = model || config.model;
@@ -513,16 +550,20 @@ export async function runExperiment({
       expected: item.expected,
       actual,
     });
+    const startedAt = new Date().toISOString();
     const judged = await callJudge({ model: judge, prompt, baseUrl, apiKey, fetchImpl });
-    const maskedReason = maskSecrets(judged.reason, envText);
+    const endedAt = new Date().toISOString();
     results.push({
       itemId: item.id,
       score: judged.score,
-      reason: maskedReason,
+      reason: maskSecrets(judged.reason, envText),
       traceId: item.traceId,
+      spanId: item.spanId ?? null,
       input: maskSecrets(item.input, envText),
       expected: maskSecrets(item.expected, envText),
       actual: maskSecrets(actual, envText),
+      startedAt,
+      endedAt,
     });
   }
 
@@ -533,86 +574,17 @@ export async function runExperiment({
     datasetName,
     results,
   });
+  const path = saveExperiment(root, contract);
 
-  const expDir = join(root, DATASETS_DIR, "experiments");
-  mkdirSync(expDir, { recursive: true });
-  const expPath = join(expDir, `${expName.replace(/[^A-Za-z0-9._-]+/g, "-")}.json`);
-  writeFileSync(expPath, `${JSON.stringify(contract, null, 2)}\n`);
-
-  const scorePosts = [];
-  let experimentTraces = null;
-  if (!noLangfuseScores) {
-    const config = langfuseConfig(root);
-    if (!config.enabled) {
-      throw new EvalLangfuseError(
-        "Falta LANGFUSE_HOST. Sin Langfuse local no se publican scores del experimento (usa --no-langfuse-scores para solo guardar el JSON local).",
-        1,
-      );
-    }
-
-    // Experimento: una traza por ítem vía OTLP, sin SDK ni runner del ciclo.
-    const built = buildExperimentOtlpExport({
-      experiment: contract,
-      datasetName,
-      results,
-      judge,
-      description: dataset.description || "",
-    });
-    const otlp = await postOtlp({
-      host: config.host,
-      publicKey: config.publicKey,
-      secretKey: config.secretKey,
-      body: built.body,
-      fetchImpl,
-    });
-    const spanByItem = new Map();
-    if (otlp.ok) {
-      for (const ref of built.refs) spanByItem.set(ref.itemId, ref);
-    }
-    experimentTraces = {
-      ok: otlp.ok,
-      status: otlp.status,
-      error: otlp.error ?? null,
-      itemTraces: spanByItem.size,
-    };
-
-    for (const r of results) {
-      const span = spanByItem.get(r.itemId);
-      // Langfuse acepta un array en POST /api/public/scores (CreateScoresRequest).
-      const body = [
-        {
-          name: "delivery-workflow-judge",
-          value: r.score,
-          comment: r.reason,
-          dataType: "NUMERIC",
-          ...(span ? { traceId: span.traceId, observationId: span.spanId } : r.traceId ? { traceId: r.traceId } : {}),
-          metadata: {
-            experiment: expName,
-            dataset: datasetName,
-            itemId: r.itemId,
-            model: judge,
-          },
-        },
-      ];
-      const posted = await langfuseRequest(SCORES_PATH, {
-        ...config,
-        method: "POST",
-        body,
-        fetchImpl,
-      });
-      const rejected = Number(posted.body?.rejected ?? 0);
-      const ok = posted.ok && rejected === 0;
-      scorePosts.push({ itemId: r.itemId, ok, status: posted.status });
-      if (!ok) {
-        throw new EvalLangfuseError(
-          `Langfuse rechazó el score del ítem ${r.itemId} (HTTP ${posted.status}${rejected ? `, ${rejected} rechazados` : ""}).`,
-          1,
-        );
-      }
-    }
+  const phoenix = noPhoenixSync
+    ? { synced: false, reason: "--no-phoenix-sync" }
+    : await syncExperimentToPhoenix({ root, contract, judge, fetchImpl });
+  if (phoenix.synced) {
+    contract.phoenix = { datasetId: phoenix.datasetId, experimentId: phoenix.experimentId };
+    saveExperiment(root, contract);
   }
 
-  return { experiment: contract, path: expPath, scorePosts, model: judge, experimentTraces };
+  return { experiment: contract, path, model: judge, phoenix };
 }
 
 async function resolveRoot(opts) {
@@ -623,14 +595,14 @@ async function resolveRoot(opts) {
 export async function runCli(argv, deps = {}) {
   const opts = parseArgs(argv);
   if (!opts.command || !["upsert-dataset", "add-item", "run"].includes(opts.command)) {
-    throw new EvalLangfuseError(USAGE, 2);
+    throw new EvalPhoenixError(USAGE, 2);
   }
   const root = await resolveRoot(opts);
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
 
   if (opts.command === "upsert-dataset") {
     const local = upsertDatasetLocal({ root, name: opts.name, description: opts.description });
-    const synced = opts.noLangfuseSync ? null : await syncDatasetToLangfuse({ root, name: opts.name, fetchImpl });
+    const synced = opts.noPhoenixSync ? null : await syncDatasetToPhoenix({ root, name: opts.name, fetchImpl });
     return { ...local, synced };
   }
 
@@ -640,15 +612,14 @@ export async function runCli(argv, deps = {}) {
     let actual = opts.actual;
     let source = "manual";
     let traceId = opts.traceId;
+    let spanId = null;
     if (opts.traceId) {
-      const config = langfuseConfig(root);
-      if (!config.enabled) {
-        throw new EvalLangfuseError("Falta LANGFUSE_HOST para leer la traza.", 1);
-      }
+      const config = phoenixConfig(root);
       const fromTrace = await fetchTraceForItem(opts.traceId, config, fetchImpl);
       input = input ?? fromTrace.input;
       expected = expected ?? fromTrace.expected;
       actual = actual ?? fromTrace.expected;
+      spanId = fromTrace.spanId;
       source = "trace";
       traceId = opts.traceId;
     }
@@ -661,8 +632,9 @@ export async function runCli(argv, deps = {}) {
       id: opts.id,
       source,
       traceId,
+      spanId,
     });
-    const synced = opts.noLangfuseSync ? null : await syncDatasetToLangfuse({ root, name: opts.name, fetchImpl });
+    const synced = opts.noPhoenixSync ? null : await syncDatasetToPhoenix({ root, name: opts.name, fetchImpl });
     return { ...local, synced };
   }
 
@@ -677,7 +649,7 @@ export async function runCli(argv, deps = {}) {
     model: opts.model,
     judgeBaseUrl,
     judgeApiKey: opts.judgeApiKey,
-    noLangfuseScores: opts.noLangfuseScores,
+    noPhoenixSync: opts.noPhoenixSync,
     fetchImpl,
     actualResolver: deps.actualResolver,
   });
@@ -688,7 +660,7 @@ async function main() {
     const out = await runCli(process.argv.slice(2));
     process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
   } catch (e) {
-    if (e instanceof EvalLangfuseError) {
+    if (e instanceof EvalPhoenixError) {
       process.stderr.write(`${e.message}\n`);
       process.exit(e.code ?? 1);
     }
