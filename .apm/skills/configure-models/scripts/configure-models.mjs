@@ -594,6 +594,20 @@ export function toolsToBlock({ profiles, root, tool, text, candidates }) {
   return candidates.filter((name) => !used.has(name));
 }
 
+// Agentes del ciclo cuya línea `disallowedTools` falta o no es la que escribiría `apply`, por ejemplo tras
+// `apm install` o `apm update`, que regeneran el archivo sin ella.
+export function agentsWithStaleDisallowedTools({ profiles, root, tool }) {
+  return (profiles.tools[tool].disallowedTools?.agents ?? []).filter((agent) => {
+    try {
+      const text = readFileSync(agentPath(profiles, root, tool, agent), "utf8");
+      const candidates = disallowedToolsFor(profiles, tool, agent);
+      return setDisallowedToolsMd(text, toolsToBlock({ profiles, root, tool, text, candidates })) !== text;
+    } catch {
+      return false;
+    }
+  });
+}
+
 // Agentes del paquete que aún llevan `skills:` en una herramienta que hay que limpiar.
 export function agentsWithSkills({ profiles, root, tool }) {
   if (!profiles.tools[tool].stripSkills) return [];
@@ -1124,7 +1138,12 @@ export function statusLine({ profiles, root, tool: activeOnly, env = process.env
   }
   const state = readState(dir);
   const pending = tools.filter((tool) => agentsWithSkills({ profiles, root, tool }).length > 0);
-  const pendingNote = pending.length ? `los agentes de ${pending.map((t) => profiles.tools[t].name).join(", ")} aún llevan «skills:»` : null;
+  const unrestricted = tools.filter((tool) => agentsWithStaleDisallowedTools({ profiles, root, tool }).length > 0);
+  const notes = [
+    ...(pending.length ? [`los agentes de ${pending.map((t) => profiles.tools[t].name).join(", ")} aún llevan «skills:»`] : []),
+    ...(unrestricted.length ? [`los agentes del ciclo de ${unrestricted.map((t) => profiles.tools[t].name).join(", ")} no llevan al día «disallowedTools:»`] : []),
+  ];
+  const pendingNote = notes.length ? notes.join("; ") : null;
   const parts = [];
   let allOk = true;
   let any = false;
