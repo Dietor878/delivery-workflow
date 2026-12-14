@@ -4,7 +4,7 @@ Lee este fichero solo cuando necesites una ruta instalada, un prefijo de comando
 
 ## Sesión activa
 
-- **`GIT_WORKFLOW_TOOL`** en el entorno o en `.env`: `opencode`, `claude`, `cursor` o `codex`. Lo usan `check-status` y `configure-models status` cuando hay varias herramientas instaladas.
+- **`GIT_WORKFLOW_TOOL`** en el entorno o en `.env`: `opencode`, `claude`, `cursor` o `codex`. Lo usan `check-status` y `configure-models status`. Si no está definida, se detecta la herramienta activa y, si no puede decidirse, se usa `opencode`.
 - Sin variable: el script deduce la herramienta (ruta de la skill bajo `.claude/`, `.cursor/`, `.codex/`, señales del harness o una sola carpeta de agentes en el proyecto).
 
 ## Carpetas tras `apm install`

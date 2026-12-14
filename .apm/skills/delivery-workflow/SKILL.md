@@ -23,7 +23,7 @@ description: "Orquestador del ciclo: reconoce el momento y llama a quien toca. U
 2. **Validación:** Elige un solo momento según el estado real de la tarea.
    - Sin token válido en el `.env`, o sin `gh` (GitHub), `curl` (GitLab) o Node 24+, para antes de cualquier paso que los use.
    - Si `Mode:` no es `Mode: team` ni `Mode: simple`, para y repite su motivo.
-   - Si `Modelos:` dice «sin configurar», «desincronizado» o pide `GIT_WORKFLOW_TOOL`, o si `OpenCode:` pide 2.4.3+, dilo una sola vez (`/configure-models` tras `apm install` o `apm update`) y sigue.
+   - Si `Modelos:` dice «sin configurar», «desincronizado» o que `GIT_WORKFLOW_TOOL` no es válido, o si `OpenCode:` pide 2.4.3+, dilo una sola vez (`/configure-models` tras `apm install` o `apm update`) y sigue.
    - Antes de crear la issue: con problema, resultado esperado, alcance, comprobación y tipo claros, créala; con dudas o contradicciones, `help-me-to-think`. Pide lo que falte.
 3. **Procesamiento:** Sin esperar un sí entre pasos; confirma cada uno antes del siguiente.
    - **Pensar la tarea:** `help-me-to-think`.

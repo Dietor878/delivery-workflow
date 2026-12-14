@@ -355,26 +355,26 @@ test("apply sin modelos queda anotado en opencode, con el proveedor elegido", as
   const p = project();
   const free = "libre/uno\nlibre/dos\notro/tres\n";
   await cli(p, ["apply", "--provider", "libre"], models(free));
-  assert.equal(statusLine({ profiles, root: p.base }), `configurado, pero ningún agente lleva modelo (opencode ${AGENT_COUNT}/${AGENT_COUNT}): heredan el del chat`);
+  assert.equal(statusLine({ profiles, env: {}, root: p.base }), `configurado, pero ningún agente lleva modelo (opencode ${AGENT_COUNT}/${AGENT_COUNT}): heredan el del chat`);
   const [after] = await cli(p, ["detect"], models(free));
   assert.equal(after.provider, "libre");
   assert.equal(after.saved, false);
   await cli(p, ["reset"], models(free));
-  assert.equal(statusLine({ profiles, root: p.base }), "sin configurar (ejecuta /configure-models)");
+  assert.equal(statusLine({ profiles, env: {}, root: p.base }), "sin configurar (ejecuta /configure-models)");
 });
 
 test("en las demás herramientas, apply sin modelos sigue sin anotar nada", async () => {
   const p = project(["cursor"]);
   await cli(p, ["apply"], models("", "missing"));
-  assert.equal(statusLine({ profiles, root: p.base }), "sin configurar (ejecuta /configure-models)");
+  assert.equal(statusLine({ profiles, env: {}, root: p.base }), "sin configurar (ejecuta /configure-models)");
 });
 
 test("status pide configure-models mientras un agente de opencode lleve skills", async () => {
   const p = project();
-  assert.match(statusLine({ profiles, root: p.base }), /sin configurar \(ejecuta \/configure-models: los agentes de opencode/);
+  assert.match(statusLine({ profiles, env: {}, root: p.base }), /sin configurar \(ejecuta \/configure-models: los agentes de opencode/);
   await cli(p, ["apply"]);
-  assert.match(statusLine({ profiles, root: p.base }), new RegExp(`^configurado \\(opencode ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
+  assert.match(statusLine({ profiles, env: {}, root: p.base }), new RegExp(`^configurado \\(opencode ${AGENT_COUNT}/${AGENT_COUNT}[;)]`));
   const file = join(p.base, ".opencode/agents/concept-tester.md");
   writeFileSync(file, readFileSync(file, "utf8").replace("---\n", "---\nskills:\n  - x\n"));
-  assert.match(statusLine({ profiles, root: p.base }), /^desincronizado .*skills.*\/configure-models/);
+  assert.match(statusLine({ profiles, env: {}, root: p.base }), /^desincronizado .*skills.*\/configure-models/);
 });
