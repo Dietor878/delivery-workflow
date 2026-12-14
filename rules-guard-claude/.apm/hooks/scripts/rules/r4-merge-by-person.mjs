@@ -35,20 +35,28 @@ export function check(call) {
 
     const dir = git.dirs.reduce((acc, d) => resolve(acc, d), call.cwd);
     const positional = [];
+    let everyBranch = false;
     let afterDashes = false;
     for (let i = 0; i < git.args.length; i++) {
       const arg = git.args[i];
       if (!afterDashes && arg === "--") afterDashes = true;
+      else if (!afterDashes && (arg === "--all" || arg === "--mirror")) everyBranch = true;
+      else if (!afterDashes && arg === "-o") i++;
       else if (!afterDashes && /^--(repo|receive-pack|exec|push-option|signed|recurse-submodules)$/.test(arg)) i++;
       else if (afterDashes || !arg.startsWith("-")) positional.push(arg);
     }
     const [, ...refspecs] = positional; // el primero es el remoto
     const current = currentBranch(dir);
-    const targets = refspecs.length ? refspecs.map((r) => destination(r, current)) : [current];
+    const targets = everyBranch ? ["staging"] : refspecs.length ? refspecs.map((r) => destination(r, current)) : [current];
     const protectedBranches = new Set();
     const main = defaultBranch(dir);
     if (main) protectedBranches.add(main);
     if (workflowMode(dir) === "team") protectedBranches.add("staging");
+    if (everyBranch) {
+      // --all y --mirror suben todas las ramas, también las protegidas.
+      const hit = [...protectedBranches][0];
+      if (hit) return MESSAGE_PUSH(hit);
+    }
     for (const target of targets) if (target && protectedBranches.has(target)) return MESSAGE_PUSH(target);
   }
   return null;

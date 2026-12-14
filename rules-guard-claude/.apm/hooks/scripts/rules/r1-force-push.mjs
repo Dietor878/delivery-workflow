@@ -12,7 +12,7 @@ export function check(call) {
     for (const arg of git.args) {
       if (arg === "--") break;
       if (arg === "--force" || arg === "--force-if-includes" || arg.startsWith("--force-with-lease") || arg.startsWith("--force=")) return MESSAGE;
-      if (shortFlags(arg).includes("f")) return MESSAGE;
+      if (shortFlags(arg, "o").includes("f")) return MESSAGE;
       if (!arg.startsWith("-") && arg.startsWith("+")) return MESSAGE;
     }
   }

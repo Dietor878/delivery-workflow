@@ -13,7 +13,7 @@ export function check(call) {
     if (!git) continue;
     if (git.sub === "add") {
       for (const arg of git.args) {
-        if (arg === "--all" || shortFlags(arg).includes("A") || WHOLE_TREE.has(arg)) return MESSAGE;
+        if (arg === "--all" || shortFlags(arg, "").includes("A") || WHOLE_TREE.has(arg)) return MESSAGE;
       }
     } else if (git.sub === "commit") {
       for (const arg of git.args) {
