@@ -66,6 +66,10 @@ Un modelo grande con el esfuerzo más alto es el más lento y el que más tokens
 - **Varios proveedores**: la salida trae `providers` y, mientras no haya uno elegido, las propuestas van vacías. Pregunta a la persona cuál usa y repite `detect` y `apply` con `--provider`. La lista incluye los modelos gratuitos del proveedor `opencode` aunque no tenga credenciales, así que no elijas por ella.
 - **`skills:`**: `apply` lo quita de los 12 agentes del paquete en `.opencode/agents/`, haya o no modelos que escribir. opencode no precarga esas skills y envía el campo al proveedor del modelo en las peticiones `openai-compatible`; cada agente carga las skills que su texto nombra. Tras `apply`, `check-status` dice «configurado» aunque ningún agente lleve modelo. `apm install` y `apm update` reponen el campo: hay que repetir `apply`, y `check-status` lo avisa. `reset` no lo repone.
 
+#### Claude Code
+
+- **`disallowedTools:`**: `apply` lo escribe en `.claude/agents/` en los cuatro agentes del ciclo (`concept-developer`, `code-developer`, `code-tester` y `concept-tester`), haya o no modelos que escribir. Bloquea las herramientas integradas que esos agentes no usan, para que Claude Code no cargue sus esquemas en cada llamada. La lista está en `tools.claude.disallowedTools` de `assets/agent-profiles.json`. No va en `.apm/agents/` porque opencode envía al proveedor los campos del frontmatter que no conoce, como pasa con `skills:`. En opencode, Cursor y Codex no se escribe. `apm install` y `apm update` quitan la línea: hay que repetir `apply`. `reset` la quita.
+
 #### Reglas de Invocación Críticas
 
 - **Sin orden**: es `detect`. No preguntes qué orden quiere: lanza `detect` y sigue «Sin `--yes`», que enseña la tabla y pregunta una vez si acepta la propuesta.

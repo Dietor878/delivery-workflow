@@ -7,7 +7,6 @@ skills:
   - say-it-straight
   - data-protection-guideline
   - layered-architecture-guideline
-disallowedTools: Task, Agent, Artifact, ArtifactComments, ArtifactData, CronCreate, CronDelete, CronList, DesignSync, EnterWorktree, ExitWorktree, ListAgents, Monitor, NotebookEdit, PushNotification, RemoteTrigger, ReportFindings, ScheduleWakeup, SendMessage, TaskStop, Workflow, EnterPlanMode, ExitPlanMode
 ---
 
 # Subagente: Concept developer
