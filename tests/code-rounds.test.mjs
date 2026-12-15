@@ -27,5 +27,12 @@ test("code_tester_entra_solo_en_la_ronda_de_la_ultima_task", () => {
 
 test("rondas_de_codigo_siguen_por_capa", () => {
   assert.match(read(".apm/agents/concept-developer.agent.md"), /rondas cohesivas por capa arquitectónica o módulo \(objetivo orientativo de 2 a 5 rondas de código por issue\)/);
-  assert.match(subStep(rounds(), 1), /lanza un `code-developer` nuevo con la primera/);
+  // Escenario 1: entre rondas, code-developer se lanza o se continúa según la regla de sesión.
+  assert.match(subStep(rounds(), 1), /lo lanza o continúa según esa regla con la primera \(`--section spec,plan --task TASK-NN --round R`\)/);
+  assert.match(
+    read(".apm/skills/delivery-workflow/SKILL.md"),
+    /`code-developer`, `concept-developer`, `concept-tester` y `repo-reader` se continúan si la herramienta lo permite \(`references\/tool-paths\.md`\)/,
+  );
+  // Escenario 4: code-tester entra siempre nuevo, aunque code-developer se continúe.
+  assert.match(subStep(rounds(), 2), /lanza un `code-tester` nuevo/);
 });

@@ -152,6 +152,8 @@ const KNOWN = {
   ".apm/skills/configure-models/assets/agent-profiles.json": CANDIDATES,
   // El orquestador nombra el campo `Task` del encargo en una lista de etiquetas, sin «:».
   ".apm/skills/delivery-workflow/SKILL.md": ["Task"],
+  // tool-paths describe cómo continúa subagentes cada herramienta: `Agent` y `SendMessage` en Claude Code, `resume` en `Task` en Cursor.
+  ".apm/skills/delivery-workflow/references/tool-paths.md": ["Agent", "SendMessage", "Task"],
   // report-feedback escribe la línea «Task» del encargo.
   ".apm/skills/report-feedback/scripts/report-feedback.mjs": ["Task"],
   // Mensajes de error de la API de GitHub sobre artefactos de Actions.
