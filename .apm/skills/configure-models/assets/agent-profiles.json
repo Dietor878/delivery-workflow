@@ -125,34 +125,34 @@
       "distinctBy": "family",
       "patterns": {
         "heavy": [
-          "^composer",
           "^grok-.*-(high|xhigh)",
           "^cursor-grok-.*-(high|xhigh)",
           "^claude-.*opus",
-          "^gpt-5(\\.\\d+)?-high$"
+          "^gpt-5(\\.\\d+)?-high$",
+          "^composer"
         ],
         "standard": [
-          "^composer",
           "^grok-.*-medium",
           "^cursor-grok-.*-medium",
           "^claude-.*sonnet",
-          "^gpt-5(\\.\\d+)?$"
+          "^gpt-5(\\.\\d+)?$",
+          "^composer"
         ],
         "light": [
-          "^composer",
           "^grok-.*-low",
           "^cursor-grok-.*-low",
           "(^|[-_.])mini($|[-_.])",
+          "^composer",
           "^claude-.*haiku"
         ],
         "second": [
-          "^grok-.*-(high|xhigh)",
-          "^cursor-grok-",
+          "^composer",
           "^gpt-5(\\.\\d+)?-high$",
           "^gpt-5(\\.\\d+)?$",
           "^claude-.*sonnet",
           "^claude-.*opus",
-          "^composer"
+          "^grok-.*-(high|xhigh)",
+          "^cursor-grok-"
         ]
       },
       "noEffort": "Cursor fija el esfuerzo en el nombre del modelo, no en un campo del agente: elígelo con --set."

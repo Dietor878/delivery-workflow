@@ -60,10 +60,10 @@ test("sin la cabecera «Available models» el parser no inventa modelos", () => 
 
 test("cada nivel elige el primer patrón que coincide", () => {
   const models = parseCursorModels(cursorOutput);
-  assert.equal(resolveModel(profiles, "cursor", "heavy", models), "composer-2.5");
-  assert.equal(resolveModel(profiles, "cursor", "light", models), "composer-2.5");
+  assert.equal(resolveModel(profiles, "cursor", "heavy", models), "grok-4.7-high");
+  assert.equal(resolveModel(profiles, "cursor", "light", models), "grok-4.7-low");
   const withOpus = [{ id: "claude-opus-4-8" }, ...models];
-  assert.equal(resolveModel(profiles, "cursor", "heavy", withOpus), "composer-2.5");
+  assert.equal(resolveModel(profiles, "cursor", "heavy", withOpus), "grok-4.7-high");
 });
 
 test("sin modelos detectados no se propone ninguno y todos heredan", () => {
@@ -170,7 +170,7 @@ test("detect junta modelos y propuesta por herramienta", async () => {
   const [r] = await detect({ tools: ["cursor"], run: fake({ "cursor-agent --list-models": { status: "ok", stdout: cursorOutput } }) });
   assert.equal(r.tool, "cursor");
   assert.equal(r.proposal.length, AGENT_COUNT);
-  assert.equal(r.proposal.find((p) => p.agent === "code-tester").model, "composer-2.5");
+  assert.equal(r.proposal.find((p) => p.agent === "code-tester").model, "grok-4.7-medium");
 });
 
 test("sin modelos detectados ninguna propuesta lleva modelo", async () => {
@@ -307,8 +307,8 @@ test("apply escribe el modelo en todos los agentes y dos veces da los mismos arc
   const [r1] = await exec(root, ["apply"]);
   assert.equal(r1.agents.length, AGENT_COUNT);
   const first = snapshot(root);
-  assert.equal(getModelMd(first["concept-developer.md"]), "composer-2.5");
-  assert.equal(getModelMd(first["code-tester.md"]), "composer-2.5");
+  assert.equal(getModelMd(first["concept-developer.md"]), "grok-4.7-high");
+  assert.equal(getModelMd(first["code-tester.md"]), "grok-4.7-medium");
   const [r2] = await exec(root, ["apply"]);
   assert.ok(r2.agents.every((a) => a.result === "igual"));
   assert.deepEqual(snapshot(root), first);
@@ -765,10 +765,10 @@ test("sin cursor-agent, detect con --models propone por nivel y no dice que fall
   const [d] = JSON.parse(await run(["detect", "--root", root, "--models", SESSION_MODELS], { run: noCursor }));
   assert.equal(d.status, "ok");
   const by = Object.fromEntries(d.proposal.map((p) => [p.agent, p.model]));
-  assert.equal(by["concept-developer"], "composer-2.5-fast");
-  assert.equal(by["code-developer"], "composer-2.5-fast");
-  assert.equal(by["code-tester"], "composer-2.5-fast");
-  assert.equal(by["pr-second-reviewer"], "grok-4.7-high-fast");
+  assert.equal(by["concept-developer"], "grok-4.7-high-fast");
+  assert.equal(by["code-developer"], "claude-sonnet-5-5-high");
+  assert.equal(by["code-tester"], "claude-sonnet-5-5-high");
+  assert.equal(by["pr-second-reviewer"], "composer-2.5-fast");
   assert.ok(d.notes.some((n) => n.includes("--models")));
   assert.ok(!d.notes.some((n) => n.includes("No se pudo leer")));
 });
@@ -778,7 +778,7 @@ test("sin cursor-agent, apply con --models escribe todos los agentes y lo guarda
   const [r] = await exec(root, ["apply", "--models", SESSION_MODELS], noCursor);
   assert.equal(r.agents.length, AGENT_COUNT);
   assert.ok(r.agents.every((a) => a.model !== null && a.result === "cambiado"));
-  assert.equal(getModelMd(snapshot(root)["code-developer.md"]), "composer-2.5-fast");
+  assert.equal(getModelMd(snapshot(root)["code-developer.md"]), "claude-sonnet-5-5-high");
   assert.match(statusLine({ profiles, env: {}, root, tool: "cursor" }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}\\)$`));
 });
 
@@ -808,7 +808,7 @@ test("la propuesta da modelos distintos a los dos revisores cuando la herramient
   const cases = {
     claude: [["opus", "sonnet", "haiku"], "opus", "sonnet"],
     codex: [["gpt-5.1", "gpt-5.1-codex", "gpt-5.1-mini"], "gpt-5.1-codex", "gpt-5.1"],
-    cursor: [["claude-opus-5-5", "gpt-5-high", "composer-2.5"], "composer-2.5", "gpt-5-high"],
+    cursor: [["claude-opus-5-5", "gpt-5-high", "composer-2.5"], "claude-opus-5-5", "composer-2.5"],
     opencode: [["anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5"], "anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5"],
   };
   for (const [tool, [ids, first, second]] of Object.entries(cases)) {
@@ -882,11 +882,11 @@ test("la propuesta no da al segundo revisor otra versión del modelo del primero
   assert.equal(only["pr-reviewer"], "composer-2.5");
   assert.equal(only["pr-second-reviewer"], null);
   const mixed = picked("cursor", ["gpt-5-high", "gpt-5", "composer-2.5"]);
-  assert.equal(mixed["pr-reviewer"], "composer-2.5");
-  assert.equal(mixed["pr-second-reviewer"], "gpt-5-high");
+  assert.equal(mixed["pr-reviewer"], "gpt-5-high");
+  assert.equal(mixed["pr-second-reviewer"], "composer-2.5");
   const fixtureModels = picked("cursor", parseCursorModels(cursorOutput).map((m) => m.id));
-  assert.equal(fixtureModels["pr-reviewer"], "composer-2.5");
-  assert.equal(fixtureModels["pr-second-reviewer"], "grok-4.7-high");
+  assert.equal(fixtureModels["pr-reviewer"], "grok-4.7-high");
+  assert.equal(fixtureModels["pr-second-reviewer"], "composer-2.5");
   const onlyClaude = picked("cursor", ["claude-opus-5-5", "claude-sonnet-5-5"]);
   assert.equal(onlyClaude["pr-reviewer"], "claude-opus-5-5");
   assert.equal(onlyClaude["pr-second-reviewer"], null);
