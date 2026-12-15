@@ -45,9 +45,12 @@ Ejemplos frecuentes:
 ## Subagentes en segundo plano y continuar sesión
 
 - **Segundo plano:** opencode 2.x y Cursor pueden lanzar un subagente y avisar al terminar; el orquestador cierra el turno y espera el aviso (no uses `sleep` para esperar).
-- **Continuar** `concept-developer`, `concept-tester` o `repo-reader` cuando la herramienta lo permita; los revisores de PR y `code-developer` / `code-tester` van siempre en sesión nueva.
+- **Qué se continúa:** `code-developer` entre rondas de código de la misma issue, con la misma huella y la sesión anterior disponible; `concept-developer`, `concept-tester` y `repo-reader` cuando la herramienta lo permita. `code-tester`, `pr-reviewer`, `pr-second-reviewer` y `pr-judge` se abren siempre en sesión nueva.
+- **Cuándo se abre `code-developer` nuevo:** en la primera ronda, en otra pasada, en un chat nuevo, si cambió la huella de la spec o si la sesión anterior no responde o la herramienta no permite continuarla.
 - **OpenCode — continuar con `prompt` nuevo:** herramienta `subagent` con `agent`, `sessionID` y `prompt` (no uses `subagent_type` ni `resume` de Cursor).
-- **Cursor / Claude Code:** sigue la API de subagentes de tu herramienta; detalle en su documentación.
+- **Claude Code:** continúa el subagente con `SendMessage` y su id o nombre en `to`, o pidiendo que continúe el trabajo anterior; el id lo devuelve la llamada `Agent`.
+- **Cursor:** continúa con el `agentId` que devolvió la llamada anterior (`resume` en `Task`, o «Resume agent <agentId> …» en el chat).
+- **Codex:** abre una sesión nueva en cada ronda: su documentación no documenta cómo continuar un subagente completado.
 
 ## Config de usuario del MCP
 
