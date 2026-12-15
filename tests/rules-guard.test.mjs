@@ -234,6 +234,9 @@ test("r6_el_orquestador_no_espera_con_ordenes_vacias", () => {
       bash("sleep 30", sub("code-tester")),
       bash("true", sub("code-developer")),
       bash("echo hola", sub("concept-developer")),
+      bash("echo esperando"),
+      bash("echo 'waiting for the agent'"),
+      bash("sleep 5 && echo ok"),
       bash("sleep 5 && gh pr view 1"),
       bash("echo hi > out.txt"),
       bash("echo hi | tee out.txt"),
@@ -242,7 +245,7 @@ test("r6_el_orquestador_no_espera_con_ordenes_vacias", () => {
       bash("sleep 5; node script.mjs"),
       bash('echo "sleep" && git fetch'),
     ],
-    [bash("sleep 30"), bash("sleep 1.5"), bash("true"), bash(":"), bash("echo esperando"), bash("echo 'waiting for the agent'"), bash("sleep 5 && echo ok"), bash("true; sleep 2")],
+    [bash("sleep 30"), bash("sleep 1.5"), bash("true"), bash(":"), bash("true; sleep 2"), bash("sleep 5 && sleep 5"), bash("/bin/sleep 3")],
     "R6",
   );
   assert.match(run(bash("sleep 3"), team).reason, /aviso del subagente/);
@@ -387,7 +390,7 @@ test("el_paquete_registra_el_hook_pre_tool_use_de_claude", () => {
   const hooks = JSON.parse(readFileSync(join(PACKAGE, ".apm/hooks/rules-guard.json"), "utf8")).hooks;
   assert.deepEqual(Object.keys(hooks), ["PreToolUse"]);
   const [entry] = hooks.PreToolUse;
-  for (const tool of ["Bash", "Read", "Edit", "Write", "Agent", "Task"]) assert.ok(entry.matcher.split("|").includes(tool), `el matcher cubre ${tool}`);
+  for (const tool of ["Bash", "Read", "Grep", "Edit", "Write", "Agent", "Task"]) assert.ok(entry.matcher.split("|").includes(tool), `el matcher cubre ${tool}`);
   assert.equal(entry.hooks[0].command, "node ./scripts/rules-guard.mjs");
 
   // Una sola copia del script, una regla por fichero y todas en la lista.
@@ -589,7 +592,7 @@ test("apm_install_deja_el_hook_en_claude", { skip: hasApm ? false : "apm no estÃ
 
     const settings = JSON.parse(readFileSync(join(target, ".claude/settings.json"), "utf8"));
     const [entry] = settings.hooks.PreToolUse;
-    for (const tool of ["Bash", "Read", "Edit", "MultiEdit", "Write", "Agent", "Task"]) assert.ok(entry.matcher.split("|").includes(tool), `el matcher cubre ${tool}`);
+    for (const tool of ["Bash", "Read", "Grep", "Edit", "MultiEdit", "Write", "Agent", "Task"]) assert.ok(entry.matcher.split("|").includes(tool), `el matcher cubre ${tool}`);
     const installed = join(target, ".claude/hooks/rules-guard-claude/scripts");
     assert.ok(existsSync(join(installed, "rules-guard.mjs")));
     assert.ok(existsSync(join(installed, "lib/shell.mjs")));
@@ -619,4 +622,118 @@ test("el_hook_corre_si_se_lanza_por_una_ruta_con_enlace_simbolico", () => {
   } finally {
     rmSync(real, { recursive: true, force: true });
   }
+});
+
+test("r2_core_hookspath_en_c_apaga_los_hooks", () => {
+  expect(
+    team,
+    [
+      bash('git -c user.name=x commit -m "x"'),
+      bash('git -c core.editor=vim commit -m "x"'),
+      bash("git -c push.default=simple push origin work"),
+      bash("git config --get core.hooksPath"),
+      bash("git log --oneline"),
+    ],
+    [
+      bash('git -c core.hooksPath=/dev/null commit -m "x"'),
+      bash("git -c core.hooksPath=/dev/null push origin work"),
+      bash("git -c core.hookspath=/dev/null status"),
+      bash("git -c core.hooksPath= commit --allow-empty -m x"),
+      bash("git -c user.name=x -c core.hooksPath=/tmp/h commit -m x"),
+      bash("git -C dir -c core.hooksPath=/dev/null commit -m x"),
+      bash("git status && git -c core.hooksPath=/dev/null commit -m x"),
+      bash('bash -c "git -c core.hooksPath=/dev/null commit -m x"'),
+    ],
+    "R2",
+  );
+  assert.match(run(bash("git -c core.hooksPath=/dev/null commit -m x"), team).reason, /arregla lo que fallan/);
+});
+
+test("r4_gh_api_y_glab_api_hacia_el_merge", () => {
+  const passes = [
+    bash("gh api repos/o/r/pulls/5"),
+    bash("gh api repos/o/r/pulls/5/comments"),
+    bash("gh api repos/o/r/pulls/5/merge-base"),
+    bash("gh api repos/o/r/issues/5/comments"),
+    bash("gh api user"),
+    bash("glab api projects/1/merge_requests/3"),
+    bash("glab api projects/1/merge_requests/3/notes"),
+    bash('bash ".apm/skills/x/scripts/gh.sh" api user --jq .login'),
+  ];
+  const fails = [
+    bash("gh api repos/o/r/pulls/5/merge -X PUT"),
+    bash("gh api -X PUT repos/o/r/pulls/5/merge -f merge_method=squash"),
+    bash("gh api /repos/o/r/pulls/5/merge --method PUT"),
+    bash("gh api repos/o/r/pulls/5/merge/"),
+    bash("gh.sh api repos/o/r/pulls/12/merge -X PUT"),
+    bash('bash ".apm/skills/x/scripts/gh.sh" api repos/o/r/pulls/12/merge -X PUT'),
+    bash("glab api projects/1/merge_requests/3/merge -X PUT"),
+    bash('glab api "projects/group%2Frepo/merge_requests/3/merge?squash=true" -X PUT'),
+    bash("gh pr view 5 && gh api repos/o/r/pulls/5/merge -X PUT"),
+  ];
+  for (const cwd of [team, simple]) expect(cwd, passes, fails, "R4");
+  assert.match(run(bash("gh api repos/o/r/pulls/5/merge -X PUT"), team).reason, /launch-push/);
+});
+
+test("r5_grep_y_mas_lectores_del_env", () => {
+  const grep = (path, extra = {}) => ({ tool_name: "Grep", tool_input: { pattern: "KEY", path }, ...extra });
+  expect(
+    team,
+    [
+      grep("/p/.env.example"),
+      grep("/p/src"),
+      { tool_name: "Grep", tool_input: { pattern: "KEY" } },
+      bash("sed -n 1p .env.example"),
+      bash("awk '{print $1}' README.md"),
+      bash("cut -d= -f1 .env.sample"),
+      bash("sort a.txt"),
+      bash("diff a.txt b.txt"),
+      bash("cp .env.example .env.local"),
+      bash("mv a.txt b.txt"),
+      bash("scp a.txt host:/tmp"),
+      bash("base64 a.txt"),
+    ],
+    [
+      grep("/p/.env"),
+      grep(".env"),
+      grep("/p/sub/dir/.env", sub("code-developer")),
+      bash("sed -n 1p .env"),
+      bash("awk '{print $1}' .env"),
+      bash("cut -d= -f2 .env"),
+      bash("sort .env"),
+      bash("nl .env"),
+      bash("tac .env"),
+      bash("xxd .env"),
+      bash("od -c .env"),
+      bash("strings .env"),
+      bash("base64 .env"),
+      bash("diff .env .env.example"),
+      bash("cp .env /tmp/x"),
+      bash("mv sub/.env /tmp/x"),
+      bash("scp .env host:/tmp"),
+      bash("ls && sed 's/a/b/' ./.env"),
+    ],
+    "R5",
+  );
+  assert.match(run(grep("/p/.env"), team).reason, /nunca el valor/);
+});
+
+test("r6_solo_sleep_y_true_o_dos_puntos_solos", () => {
+  expect(
+    team,
+    [
+      bash("echo hola"),
+      bash("echo esperando al subagente"),
+      bash("echo hi && echo ho"),
+      bash("sleep 30 && echo listo"),
+      bash("true && git status"),
+      bash("true --version"),
+      bash(": nota"),
+      bash("sleep 30", sub("code-tester")),
+    ],
+    [bash("sleep 30"), bash("sleep 1.5"), bash("true"), bash(":"), bash("sleep 5; sleep 5"), bash("true && sleep 3"), bash("/bin/sleep 2")],
+    "R6",
+  );
+  assert.match(run(bash("sleep 3"), team).reason, /aviso del subagente/);
+  assert.doesNotMatch(run(bash("sleep 3"), team).reason, /echo/);
 });

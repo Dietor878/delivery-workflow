@@ -125,21 +125,28 @@ export function parseCommands(command, depth = 0) {
 
 const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env"]);
 
-/** Si la orden es de git, devuelve `{ sub, args, dir }` sin las opciones globales; si no, null. */
+/** Si la orden es de git, devuelve `{ sub, args, dirs, configs }` sin las opciones globales; si no, null. `configs` lleva los valores de `-c` y `--config-env`. */
 export function gitCall(argv) {
   if (!argv.length || basename(argv[0]) !== "git") return null;
   let i = 1;
   const dirs = [];
+  const configs = [];
   while (i < argv.length && argv[i].startsWith("-")) {
     const opt = argv[i];
     if (opt === "-C") {
       if (argv[i + 1] !== undefined) dirs.push(argv[i + 1]);
       i += 2;
+    } else if (opt === "-c" || opt === "--config-env") {
+      if (argv[i + 1] !== undefined) configs.push(argv[i + 1]);
+      i += 2;
+    } else if (opt.startsWith("--config-env=")) {
+      configs.push(opt.slice("--config-env=".length));
+      i += 1;
     } else if (GIT_VALUE_OPTIONS.has(opt)) i += 2;
     else i += 1;
   }
   if (i >= argv.length) return null;
-  return { sub: argv[i], args: argv.slice(i + 1), dirs };
+  return { sub: argv[i], args: argv.slice(i + 1), dirs, configs };
 }
 
 /** Letras de una opción corta agrupada (`-am` → a, m), hasta la primera que lleva valor. */

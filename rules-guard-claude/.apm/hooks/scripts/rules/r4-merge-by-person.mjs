@@ -19,6 +19,17 @@ function isForgeMerge(argv) {
   return noun !== -1 && rest.slice(noun + 1).includes("merge");
 }
 
+// `gh api` y `glab api` hacia el endpoint de merge hacen el mismo merge que `gh pr merge`.
+const MERGE_ENDPOINT = /(^|\/)(pulls|merge_requests)\/\d+\/merge\/?(\?.*)?$/;
+
+function isForgeApiMerge(argv) {
+  const at = FORGE_TOOLS.has(basename(argv[0])) ? 0 : /^(bash|sh|zsh)$/.test(basename(argv[0])) && argv[1] && basename(argv[1]) === "gh.sh" ? 1 : -1;
+  if (at === -1) return false;
+  const rest = argv.slice(at + 1);
+  const api = rest.indexOf("api");
+  return api !== -1 && rest.slice(api + 1).some((arg) => MERGE_ENDPOINT.test(arg));
+}
+
 /** Rama de destino de un refspec de push, o null si no se puede saber. */
 function destination(refspec, current) {
   const spec = refspec.replace(/^\+/, "");
@@ -29,7 +40,7 @@ function destination(refspec, current) {
 
 export function check(call) {
   for (const { argv } of call.commands) {
-    if (isForgeMerge(argv)) return MESSAGE_MERGE;
+    if (isForgeMerge(argv) || isForgeApiMerge(argv)) return MESSAGE_MERGE;
     const git = gitCall(argv);
     if (!git || git.sub !== "push") continue;
 

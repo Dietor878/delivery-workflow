@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Edit|MultiEdit|Write|Agent|Task",
+        "matcher": "Bash|Read|Grep|Edit|MultiEdit|Write|Agent|Task",
         "hooks": [{ "type": "command", "command": "node ./scripts/rules-guard.mjs", "timeout": 10 }]
       }
     ]
