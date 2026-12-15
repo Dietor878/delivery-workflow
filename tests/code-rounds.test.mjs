@@ -26,6 +26,6 @@ test("code_tester_entra_solo_en_la_ronda_de_la_ultima_task", () => {
 });
 
 test("rondas_de_codigo_siguen_por_capa", () => {
-  assert.match(read(".apm/agents/concept-developer.agent.md"), /rondas cohesivas por capa arquitectónica o módulo \(objetivo orientativo de 2 a 5 rondas de código por issue\)/);
+  assert.match(read(".apm/agents/concept-developer.agent.md"), /rondas cohesivas por capa arquitectónica o módulo \(objetivo orientativo de 2 a 4 rondas de código por issue\)/);
   assert.match(subStep(rounds(), 1), /lanza un `code-developer` nuevo con la primera/);
 });

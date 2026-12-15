@@ -3,7 +3,7 @@
 export const ASSIGNMENT_PATTERNS = {
   Issue: /^Issue:\s+([1-9][0-9]*)\s*$/m,
   Huella: /^Huella:\s+([0-9a-f]+)\s*$/m,
-  Ronda: /^Ronda:\s+(0|[1-9]|cierre)\s*$/m,
+  Ronda: /^Ronda:\s+(0|[1-7]|cierre)\s*$/m,
   Task: /^Task:\s+((?:TASK-[0-9]{2}(?:\s+TASK-[0-9]{2})*)|-)\s*$/m,
 };
 

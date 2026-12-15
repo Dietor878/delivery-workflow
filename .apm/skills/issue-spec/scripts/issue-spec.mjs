@@ -247,11 +247,15 @@ export function formatReviewNotes({ reviewDecision, reviews = [], comments = [],
   return `${lines.join("\n").trim()}\n`;
 }
 
-export const ROUND_FIRST_LINE = /^<!-- (Ronda [1-9]|Cierre) -->[ \t]*$/;
+// Primera línea de un comentario de ronda o de cierre. Lo que se escribe admite rondas 1 a 7,
+// el máximo del ciclo; lo que se lee admite hasta la 9, para las issues viejas con rondas 8 o 9.
+export const ROUND_FIRST_LINE_WRITE = /^<!-- (Ronda [1-7]|Cierre) -->[ \t]*$/;
+export const ROUND_FIRST_LINE_READ = /^<!-- (Ronda [1-9]|Cierre) -->[ \t]*$/;
+
+const firstCommentLine = (text) => normalize(text ?? "").trim().split("\n")[0] ?? "";
 
 export function roundMark(body) {
-  const first = normalize(body ?? "").trim().split("\n")[0] ?? "";
-  return first.match(ROUND_FIRST_LINE)?.[1] ?? null;
+  return firstCommentLine(body).match(ROUND_FIRST_LINE_READ)?.[1] ?? null;
 }
 
 // Una cuenta automática: en GitHub, type Bot o login acabado en [bot]; en GitLab, las de tokens de proyecto o grupo.
@@ -841,8 +845,9 @@ async function execute(
     if (isRevisionComment(text)) {
       throw new IssueSpecError("El comentario de ronda no puede ser un comentario de revisión. Usa revision.", 1);
     }
-    if (/^<!--\s*(ronda|cierre)/i.test(normalize(text).trim()) && !roundMark(text)) {
-      throw new IssueSpecError("La primera línea tiene que ser solo <!-- Ronda N -->, de 1 a 9, o <!-- Cierre -->. No se publica.", 1);
+    const first = firstCommentLine(text);
+    if (/^<!--\s*(ronda|cierre)/i.test(first) && !ROUND_FIRST_LINE_WRITE.test(first)) {
+      throw new IssueSpecError("La primera línea tiene que ser solo <!-- Ronda N -->, de 1 a 7, o <!-- Cierre -->. No se publica.", 1);
     }
   };
 
