@@ -227,6 +227,15 @@ test("git_ignora_el_fichero_de_hooks_de_cursor", () => {
   assert.equal(ignored(".cursor/hooks.json"), true);
   assert.equal(ignored(".cursor/hooks/rules-guard-cursor/scripts/rules-guard-cursor.mjs"), true);
   assert.equal(ignored(".codex/hooks.json"), true);
+  // Lo que `apm install` genera además para cada herramienta; `.codex/*` ya cubre el de Codex.
+  assert.equal(ignored(".claude/hooks/rules-guard-claude/scripts/rules-guard.mjs"), true);
+  assert.equal(ignored(".claude/apm-hooks.json"), true);
+  assert.equal(ignored(".cursor/apm-hooks.json"), true);
+  assert.equal(ignored(".codex/apm-hooks.json"), true);
+  assert.equal(ignored(".opencode/agents/code-developer.md"), true);
+  assert.equal(ignored(".agents/skills/check-status/SKILL.md"), true);
+  assert.equal(ignored(".claude/agents/code-developer.md"), true);
+  assert.equal(ignored(".cursor/agents/code-developer.md"), true);
   assert.equal(ignored(".claude/settings.json"), false);
   assert.equal(ignored(".codex/config.toml"), false);
   assert.equal(ignored(".claude/sandbox.json"), false);

@@ -59,8 +59,8 @@ test("el_arbol_no_lleva_la_guardia", () => {
     assert.equal(existsSync(at(`cycle-guard-${tool}/.apm/hooks/cycle-guard.json`)), false, tool);
   }
 
-  // `apm install --target cursor` genera `.cursor/hooks.json` y la carpeta `.cursor/hooks/` para los hooks de reglas: son las únicas líneas admitidas.
-  const rulesHooks = [".cursor/hooks.json", ".cursor/hooks/"];
+  // `apm install` genera estos ficheros y carpetas para los hooks de reglas de Claude Code y de Cursor: son las únicas líneas admitidas.
+  const rulesHooks = [".claude/hooks/", ".claude/apm-hooks.json", ".cursor/apm-hooks.json", ".cursor/hooks.json", ".cursor/hooks/"];
   const ignore = rows(".gitignore")
     .filter((line) => /cycle-guard|guardia|apm-hooks|\.claude\/hooks|\.cursor\/hooks/i.test(line))
     .filter((line) => !rulesHooks.includes(line.trim()));
