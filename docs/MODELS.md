@@ -78,7 +78,8 @@ La lista de países con decisión no se copia aquí: la mantiene la Comisión y 
 - La base se declara por proveedor, con `apply --basis BASE --source URL` (en opencode, con `--provider`). Las bases son `eee`, `adecuacion`, `clausulas` y `ninguna`: salen de los artículos de arriba y están en `transfers.bases` de [agent-profiles.json](../.apm/skills/configure-models/assets/agent-profiles.json), la única fuente. `--source` es la URL del documento del proveedor que dice dónde procesa los datos: su contrato de tratamiento, su política o su lista de subencargados.
 - Se guarda con la fecha en `.git/delivery-workflow-models.json`, junto al proveedor. Si alguien pregunta «¿por qué usáis este modelo?», se enseña la ley, la fuente del proveedor y la fecha. `reset` quita los modelos y conserva las bases.
 - `detect` devuelve `transfer`: el proveedor, su base (o `null`) y las bases posibles. Sin base, `notes` dice «Falta la base de transferencia», `check-status` lo lista y el script no aplica ningún modelo de ese proveedor: los agentes heredan el del chat hasta que se declare.
-- Con `ninguna`, el script no propone ni aplica ningún modelo de ese proveedor, y `--set` con uno de ellos falla. La skill propone otro proveedor y decide la persona.
+- Los modelos guardados de un proveedor sin base se conservan en el fichero, también los escritos a mano, y `apply --basis` los aplica. Mientras tanto, `check-status` da esos agentes por al día y pide declarar la base.
+- Con `ninguna`, el script no propone ni aplica ningún modelo de ese proveedor, y `--set` con uno de ellos falla. Lo guardado de ese proveedor se sustituye. La skill propone otro proveedor y decide la persona.
 
 Cuando el proveedor es nuevo o cambia, la skill busca ella misma dónde procesa los datos, lo cruza con la regla leída en EUR-Lex y propone la base con su fuente. La persona solo confirma. Si la skill no encuentra la fuente, no declara base y no se aplican modelos de ese proveedor.
 

@@ -999,6 +999,39 @@ test("reset quita los modelos pero conserva las bases declaradas", async () => {
   assert.equal(state.transfers.cursor[profiles.tools.cursor.vendor].basis, "eee");
 });
 
+// Lo guardado antes de que existiera la base de transferencia: modelos de Cursor, uno escrito a mano, sin `transfers`.
+const saveWithoutBasis = (root) =>
+  writeFileSync(
+    join(root, ".git", STATE_FILE),
+    `${JSON.stringify({ version: 1, tools: { cursor: { agents: { "code-tester": "composer-2.5", "legal-advisor": "modelo-a-mano" }, manual: ["legal-advisor"] } } })}\n`,
+  );
+const modelOf = (root, agent) => getModelMd(readFileSync(join(root, ".cursor", "agents", `${agent}.md`), "utf8"));
+
+test("sin base, apply conserva lo guardado y lo aplica al declararla", async () => {
+  const root = fresh();
+  saveWithoutBasis(root);
+  const [r] = await exec(root, ["apply"]);
+  assert.ok(r.agents.every((a) => a.model === null));
+  assert.ok(r.notes.some((n) => n.includes("«composer-2.5» (code-tester) se conserva guardado hasta declarar la base")));
+  const state = stateOf(root);
+  assert.deepEqual(state.tools.cursor.agents, { "code-tester": "composer-2.5", "legal-advisor": "modelo-a-mano" });
+  assert.deepEqual(state.tools.cursor.manual, ["legal-advisor"]);
+  await exec(root, ["apply", "--basis", "eee", "--source", "https://example.invalid/dpa"]);
+  assert.equal(modelOf(root, "code-tester"), "composer-2.5");
+  assert.equal(modelOf(root, "legal-advisor"), "modelo-a-mano");
+});
+
+test("check-status da por al día lo guardado que espera su base", async () => {
+  const root = fresh();
+  saveWithoutBasis(root);
+  await exec(root, ["apply"]);
+  const vendor = profiles.tools.cursor.vendor.replace(/[()]/g, "\\$&");
+  assert.match(
+    statusLine({ profiles, env: {}, root, tool: "cursor" }),
+    new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}; sin base de transferencia \\(RGPD cap\\. V\\): ${vendor}\\): ejecuta /configure-models para declararla$`),
+  );
+});
+
 test("status avisa de los proveedores sin base y deja de avisar al declararla", async () => {
   const root = fresh();
   const vendor = profiles.tools.cursor.vendor.replace(/[()]/g, "\\$&");
