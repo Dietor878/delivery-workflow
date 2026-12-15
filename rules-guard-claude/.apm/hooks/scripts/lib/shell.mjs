@@ -14,10 +14,14 @@ export function splitSegments(command) {
   let redirect = false;
   let quote = null;
   let pendingHeredocs = [];
+  let quoted = false; // la palabra abierta lleva comillas o escapes
 
   const endWord = () => {
-    if (word !== null) tokens.push(word);
+    // `{` y `}` solos y en posición de orden abren y cierran un grupo: no son una orden (CB-12).
+    const groupBrace = word !== null && !quoted && !tokens.length && (word === "{" || word === "}");
+    if (word !== null && !groupBrace) tokens.push(word);
     word = null;
+    quoted = false;
   };
   const endSegment = () => {
     endWord();
@@ -41,8 +45,10 @@ export function splitSegments(command) {
     }
     if (c === "'" || c === '"') {
       quote = c;
+      quoted = true;
       word ??= "";
     } else if (c === "\\") {
+      quoted = true;
       if (command[i + 1] === "\n") i++;
       else if (i + 1 < command.length) word = (word ?? "") + command[++i];
     } else if (c === "\n") {

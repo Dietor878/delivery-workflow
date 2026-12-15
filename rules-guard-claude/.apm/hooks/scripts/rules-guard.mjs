@@ -2,6 +2,7 @@
 // Hook PreToolUse de Claude Code: rechaza las llamadas que rompen las reglas del flujo.
 // Sin dependencias y sin estado. Cada regla vive en `rules/` y devuelve null o el motivo del rechazo.
 // Si el script falla por un error propio, deja pasar la llamada y escribe el error por stderr.
+import { realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseCommands } from "./lib/shell.mjs";
 
@@ -55,7 +56,16 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+/** Ruta real, o la misma ruta si no se puede resolver. */
+function real(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1])) {
   main().catch((error) => {
     process.stderr.write(`rules-guard: error propio, la llamada pasa: ${error?.stack ?? error}\n`);
   });

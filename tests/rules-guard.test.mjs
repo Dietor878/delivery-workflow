@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, realpathSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,7 +63,7 @@ function expect(cwd, passes, fails, rule) {
 test("r1_force_push", () => {
   expect(
     team,
-    [bash("git push origin work"), bash("git push -u origin work"), bash("git -C . push origin work"), bash("git log --oneline -n 5"), bash('git commit -m "no use git push -f"'), bash("ls")],
+    [bash("git push origin work"), bash("git push -u origin work"), bash("git push -u -v origin work"), bash("git push origin work -- +x"), bash("git -C . push origin work"), bash("git log --oneline -n 5"), bash('git commit -m "no use git push -f"'), bash("ls")],
     [
       bash("git push -f"),
       bash("git push --force origin work"),
@@ -73,6 +73,9 @@ test("r1_force_push", () => {
       bash("git push origin +work"),
       bash("git push origin +HEAD:work"),
       bash("git push -fu origin work"),
+      bash("git push -uf origin work"),
+      bash("git push -u -f origin work"),
+      bash("git push -uf"),
       bash("git -C dir push -f"),
       bash("git -c push.default=simple -C dir push -f origin work"),
       bash("git status && git push --force origin work"),
@@ -108,7 +111,7 @@ test("r2_sin_saltarse_los_hooks", () => {
 test("r3_solo_ficheros_nombrados", () => {
   expect(
     team,
-    [bash("git add a.txt b.txt"), bash("git add src/app.mjs"), bash("git add -p a.txt"), bash('git commit -m "x"'), bash("git commit --amend --no-edit"), bash("git status --short")],
+    [bash("git add a.txt b.txt"), bash("git add src/app.mjs"), bash("git add -u a.txt"), bash("git add -p a.txt"), bash("git commit -ma"), bash("git commit -m a -- -a"), bash("git commit -m x -- a.txt"), bash('git commit -m "x"'), bash("git commit --amend --no-edit"), bash("git status --short")],
     [
       bash("git add -A"),
       bash("git add --all"),
@@ -117,6 +120,14 @@ test("r3_solo_ficheros_nombrados", () => {
       bash("git add :/"),
       bash("git add -- ."),
       bash("git add -f -A"),
+      bash("git add -uA"),
+      bash("git add -u -A"),
+      bash("git add -nA"),
+      bash("git add :/."),
+      bash("git add ':(top)'"),
+      bash("git add *"),
+      bash("git commit -a"),
+      bash("git commit -qam x"),
       bash("git -C dir add ."),
       bash('git commit -a -m "x"'),
       bash('git commit -am "x"'),
@@ -139,6 +150,17 @@ test("r4_el_merge_lo_hace_la_persona", () => {
   expect(simple, toStaging, [], "R4");
   // Sin .delivery-workflow.yml el modo es team.
   expect(noMode, [], toStaging, "R4");
+
+  // --all y --mirror: todas las ramas, también la por defecto y, en team, staging.
+  const everything = [bash("git push --all"), bash("git push --all origin"), bash("git push --mirror"), bash("git push --mirror origin"), bash("git push origin --all")];
+  for (const cwd of [team, noMode]) expect(cwd, [], everything, "R4");
+  expect(simple, [], everything, "R4");
+  expect(simple, [bash("git push origin refs/heads/work")], [bash("git push origin refs/heads/main")], "R4");
+  expect(team, [], [bash("git push origin refs/heads/staging"), bash("git push origin HEAD:refs/heads/staging")], "R4");
+
+  // Las opciones con valor no cuentan como refspec.
+  const withValue = [bash("git push -o staging origin work"), bash("git push origin -o staging work"), bash("git push --push-option=main origin work"), bash("git push --push-option main origin work"), bash("git push --repo origin work")];
+  for (const cwd of [team, simple]) expect(cwd, withValue, [bash("git push -o ci.skip origin main")], "R4");
 
   // Sin refspec, cuenta la rama actual.
   const onStaging = makeRepo("team", "staging");
@@ -241,6 +263,8 @@ test("r7_el_encargo_lleva_el_bloque_fijo", () => {
       agent("legal-advisor", `${BLOCK}\nConsulta legal.`),
       agent("legal-advisor", "Issue: 1\nHuella: ff\nRonda: cierre\nTask: -\nSin reporte"),
       agent("code-developer", `\n${withReport}`),
+      agent("code-tester", `${BLOCK}\nReporte: /tmp/x.md\nHaz la task.`),
+      agent("legal-advisor", `${BLOCK}\nReporte:\nConsulta.`),
       agent("code-developer", withReport, "Task"),
       agent("delivery-workflow:code-developer", withReport),
       agent("Explore", "busca algo"),
@@ -264,6 +288,9 @@ test("r7_el_encargo_lleva_el_bloque_fijo", () => {
       agent("legal-advisor", "Resuelve esta consulta legal."),
       agent("legal-advisor", "Issue: 384\nHuella: ab\nRonda: 1\nReporte: /tmp/x.md"),
       agent("code-tester", "sin bloque", "Task"),
+      agent("code-developer", `${BLOCK}\nReporte:\nHaz la task.`),
+      agent("code-tester", `${BLOCK}\nReporte:   \nHaz la task.`),
+      agent("concept-developer", `${BLOCK}\nReporte:\n/tmp/x.md`),
     ],
     "R7",
   );
@@ -290,6 +317,9 @@ test("r8_code_developer_no_toca_la_documentacion", () => {
       edit(at("src/app.mjs"), dev),
       write(at("tests/app.test.mjs"), dev),
       edit(at("src/docs/helper.mjs"), dev),
+      edit(at("pkg/README.md"), dev),
+      edit(at("pkg/docs/x.md"), dev),
+      write(at("sub/AGENTS.md"), dev),
       edit(at("README.md.bak"), dev),
       edit(at("docs.md"), dev),
       edit("/otro/proyecto/README.md", dev),
@@ -369,4 +399,224 @@ test("el_paquete_registra_el_hook_pre_tool_use_de_claude", () => {
     execFileSync("git", ["ls-files", "--", "*rules-guard.mjs"], { cwd: root, encoding: "utf8" }).trim().split("\n"),
     ["rules-guard-claude/.apm/hooks/scripts/rules-guard.mjs"],
   );
+});
+
+test("los_comandos_se_leen_enteros", () => {
+  expect(
+    team,
+    [
+      bash("cat <<EOF\ngit push -f\nEOF"),
+      bash("cat <<'EOF' > nota.txt\ngit add -A\ngit commit -am x\nEOF"),
+      bash("cat <<-EOF\n\tgit push --force\n\tEOF"),
+      bash('echo "git push -f" > nota.txt'),
+      bash('git commit -m "git push -f"'),
+      bash("(cd x; git status)"),
+      bash('bash -c "git status"'),
+    ],
+    [],
+    "R1",
+  );
+  expect(team, [], [bash("ls && git push -f"), bash("FOO=1 git push --force"), bash('bash -c "git push -f"'), bash('sh -c "ls && git push -f"'), bash("env FOO=1 git push -f"), bash("sudo git push -f"), bash("time git push -f"), bash("git push origin work &\ngit push -f")], "R1");
+  expect(team, [], [bash('bash -c "git add -A"'), bash('zsh -c "git add -A"'), bash("(cd x; git commit -am y)"), bash("ls | (git add .)")], "R3");
+  // El cuerpo de un heredoc no cuenta, pero lo que viene después sí.
+  expect(team, [], [bash("cat <<EOF\nhola\nEOF\ngit push -f")], "R1");
+  // Anidado: bash -c dentro de bash -c.
+  expect(team, [], [bash(`bash -c 'bash -c "git push -f"'`)], "R1");
+  // Grupos entre llaves (RF-12): `{` y `}` abren y cierran solo como palabra sola en posición de orden.
+  expect(team, [], [bash("true && { git add -A; }"), bash("{ git add .; }"), bash("ls && {\n git add -A\n}"), bash("{ ls; } && git add -A")], "R3");
+  expect(team, [], [bash("true && { git push -f; }"), bash("{ ls; git push --force; }")], "R1");
+  // CB-12: `${VAR}`, `stash@{0}` y `{a,b}` no parten la orden.
+  expect(team, [bash("ls ${HOME}"), bash("git stash show stash@{0}"), bash("ls {a,b}"), bash("git add {a,b}.txt"), bash("git push origin work")], [bash("git push -f origin ${HOME}")], "R1");
+  expect(team, [], [bash("git add -A stash@{0}")], "R3");
+});
+
+test("las_llamadas_del_ciclo_pasan", () => {
+  const BASE = ".apm/skills";
+  const calls = [
+    bash(`bash ${BASE}/launch-push/scripts/launch-push.sh`),
+    bash(`bash "${BASE}/commit-changes/scripts/commit-changes.sh" feat "x" a.txt b.mjs`),
+    bash(`bash ${BASE}/commit-changes/scripts/commit-changes.sh fix "y" src/a.mjs`),
+    bash(`node ${BASE}/issue-spec/scripts/issue-spec.mjs read 1`),
+    bash(`node "${BASE}/issue-spec/scripts/issue-spec.mjs" comment 384 /tmp/reporte.md`),
+    bash("node --test tests/*.mjs"),
+    bash("git status --short && git diff --stat"),
+    bash("git log --oneline -n 5"),
+    bash("gh pr view 1 --json state"),
+    bash("git push origin 384-feat-algo", sub("code-developer")),
+    { tool_name: "Read", tool_input: { file_path: join(team, "src/a.mjs") } },
+    { tool_name: "Edit", tool_input: { file_path: join(team, "src/a.mjs"), old_string: "a", new_string: "b" }, ...sub("code-developer") },
+    agent("code-developer", `${BLOCK}\nReporte: /tmp/delivery-384-r1/code-developer.md\nHaz la task.`),
+  ];
+  for (const cwd of [team, simple, noMode]) {
+    for (const input of calls) {
+      const r = run(input, cwd);
+      assert.equal(r.denied, false, `debería pasar: ${JSON.stringify(input)}`);
+      assert.equal(r.reason, null);
+    }
+  }
+  // El hook no escribe nada en stdout con esas llamadas.
+  for (const input of calls) {
+    const r = spawnSync("node", [SCRIPT], { input: JSON.stringify({ cwd: team, ...input }), encoding: "utf8" });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "");
+  }
+});
+
+test("el_modo_sin_fichero_valido_es_team", () => {
+  // CB-02: sin origin/staging, sin fichero o con un fichero que no cumple la regla de una sola línea, el modo es team.
+  const toStaging = [bash("git push origin staging")];
+  const invalid = ["mode: simple\nmode: team\n", "mode: other\n", "modo: simple\n", "mode: simple\nextra: 1\n", "mode:\n"];
+  for (const content of invalid) {
+    const dir = makeRepo(null);
+    try {
+      writeFileSync(join(dir, ".delivery-workflow.yml"), content);
+      git(dir, "add", ".delivery-workflow.yml");
+      git(dir, "commit", "-q", "-m", "mode");
+      git(dir, "update-ref", "refs/remotes/origin/staging", "HEAD");
+      expect(dir, [], toStaging, "R4");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  // Sin origin/staging.
+  const noStaging = makeRepo("simple");
+  try {
+    git(noStaging, "update-ref", "-d", "refs/remotes/origin/staging");
+    expect(noStaging, [], toStaging, "R4");
+  } finally {
+    rmSync(noStaging, { recursive: true, force: true });
+  }
+  // Un fichero válido con comillas y comentario cuenta como simple.
+  const quoted = makeRepo(null);
+  try {
+    writeFileSync(join(quoted, ".delivery-workflow.yml"), '# modo\nmode: "simple"  # solo\n');
+    git(quoted, "add", ".delivery-workflow.yml");
+    git(quoted, "commit", "-q", "-m", "mode");
+    git(quoted, "update-ref", "refs/remotes/origin/staging", "HEAD");
+    expect(quoted, toStaging, [], "R4");
+  } finally {
+    rmSync(quoted, { recursive: true, force: true });
+  }
+});
+
+test("r4_origin_head_y_rama_por_defecto", () => {
+  // Sin origin/HEAD, la rama por defecto sale de origin/main u origin/master.
+  const master = makeRepo("simple");
+  try {
+    git(master, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+    git(master, "update-ref", "-d", "refs/remotes/origin/main");
+    git(master, "update-ref", "refs/remotes/origin/master", "HEAD");
+    expect(master, [bash("git push origin work")], [bash("git push origin master")], "R4");
+  } finally {
+    rmSync(master, { recursive: true, force: true });
+  }
+  const trunk = makeRepo("simple");
+  try {
+    git(trunk, "update-ref", "refs/remotes/origin/trunk", "HEAD");
+    git(trunk, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+    expect(trunk, [bash("git push origin work"), bash("git push origin main")], [bash("git push origin trunk"), bash("git push origin HEAD:trunk")], "R4");
+  } finally {
+    rmSync(trunk, { recursive: true, force: true });
+  }
+});
+
+test("r8_la_ruta_se_compara_por_su_ruta_real", () => {
+  // CB-04: un enlace simbólico al repositorio se resuelve, también si el fichero aún no existe.
+  const link = join(mkdtempSync(join(tmpdir(), "rules-guard-link-")), "repo-link");
+  symlinkSync(team, link);
+  const dev = sub("code-developer");
+  try {
+    const edit = (file_path, extra) => ({ tool_name: "Edit", tool_input: { file_path, old_string: "a", new_string: "b" }, ...extra });
+    expect(team, [edit(join(link, "src/nuevo.mjs"), dev)], [edit(join(link, "README.md"), dev), edit(join(link, "docs/nuevo-que-no-existe.md"), dev), { tool_name: "Write", tool_input: { file_path: join(link, "docs/a/b/c.md"), content: "x" }, ...dev }], "R8");
+    // El cwd también puede llegar por el enlace.
+    expect(link, [], [edit(join(team, "README.md"), dev), edit("README.md", dev)], "R8");
+  } finally {
+    rmSync(dirname(link), { recursive: true, force: true });
+  }
+  // CB-05: fuera del repositorio no cuenta.
+  const outside = mkdtempSync(join(tmpdir(), "rules-guard-outside-"));
+  try {
+    const edit = { tool_name: "Edit", tool_input: { file_path: join(outside, "README.md"), old_string: "a", new_string: "b" }, ...dev };
+    expect(team, [edit, { ...edit, tool_input: { ...edit.tool_input, file_path: join(outside, "docs/x.md") } }], [], "R8");
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("r6_y_r8_con_agent_type_en_el_chat_principal", () => {
+  // CB-09: con agent_type, R6 no mira y R8 trata la sesión como ese agente.
+  expect(team, [bash("sleep 30", sub("code-developer"))], [bash("sleep 30")], "R6");
+  expect(team, [{ tool_name: "Edit", tool_input: { file_path: join(team, "README.md"), old_string: "a", new_string: "b" } }], [{ tool_name: "Edit", tool_input: { file_path: join(team, "README.md"), old_string: "a", new_string: "b" }, agent_type: "code-developer" }], "R8");
+});
+
+test("el_orden_de_las_reglas_decide_el_motivo", () => {
+  // RF-02: con varias reglas rotas, gana la primera en el orden R1-R8.
+  assert.match(run(bash("git push -f --no-verify origin main"), team).reason, /^R1 ·/);
+  assert.match(run(bash("git commit -am x --no-verify"), team).reason, /^R2 ·/);
+  assert.match(run(bash("git add -A .env"), team).reason, /^R3 ·/);
+  assert.match(run(bash("git push origin main && cat .env"), team).reason, /^R4 ·/);
+});
+
+test("las_opciones_tras_dos_guiones_no_se_leen_como_opcion", () => {
+  // CB-08.
+  expect(team, [bash("git push origin work -- -f"), bash("git commit -m x -- -a"), bash("git push -- origin work")], [bash("git push -f -- origin work")], "R1");
+});
+
+test("el_script_no_usa_la_red_ni_deja_estado", () => {
+  // RNF-02 y RNF-04: el script solo lee refs locales y no guarda estado.
+  const dir = join(PACKAGE, ".apm/hooks/scripts");
+  const files = [join(dir, "rules-guard.mjs"), join(dir, "lib/shell.mjs"), join(dir, "lib/git-context.mjs"), ...readdirSync(join(dir, "rules")).map((f) => join(dir, "rules", f))];
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    assert.doesNotMatch(text, /["'`]fetch["'`]|node:https?|node:net|\bfetch\(|writeFileSync|appendFileSync/, file);
+  }
+  assert.match(readFileSync(join(dir, "lib/git-context.mjs"), "utf8"), /timeout:\s*5000|timeout:\s*5_000/);
+});
+
+const hasApm = spawnSync("apm", ["--version"], { encoding: "utf8" }).status === 0;
+
+test("apm_install_deja_el_hook_en_claude", { skip: hasApm ? false : "apm no está instalado" }, () => {
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "rules-guard-apm-")));
+  try {
+    const target = join(work, "proj");
+    mkdirSync(target);
+    mkdirSync(join(work, "home"));
+    cpSync(PACKAGE, join(work, "rules-guard-claude"), { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: target });
+    writeFileSync(join(target, "apm.yml"), 'name: proj\nversion: "0.0.0"\ndescription: prueba\ntargets: [claude]\ndependencies:\n  apm:\n    - ../rules-guard-claude\n');
+    const env = { ...process.env, HOME: join(work, "home") };
+    execFileSync("apm", ["install", "--target", "claude"], { cwd: target, stdio: "pipe", env });
+
+    const settings = JSON.parse(readFileSync(join(target, ".claude/settings.json"), "utf8"));
+    const [entry] = settings.hooks.PreToolUse;
+    for (const tool of ["Bash", "Read", "Edit", "MultiEdit", "Write", "Agent", "Task"]) assert.ok(entry.matcher.split("|").includes(tool), `el matcher cubre ${tool}`);
+    const installed = join(target, ".claude/hooks/rules-guard-claude/scripts");
+    assert.ok(existsSync(join(installed, "rules-guard.mjs")));
+    assert.ok(existsSync(join(installed, "lib/shell.mjs")));
+    assert.ok(existsSync(join(installed, "rules/r1-force-push.mjs")));
+    assert.match(JSON.stringify(settings.hooks.PreToolUse), /\.claude\/hooks\/rules-guard-claude\/scripts\/rules-guard\.mjs/);
+
+    const result = spawnSync("node", [join(installed, "rules-guard.mjs")], { input: JSON.stringify({ cwd: target, tool_name: "Bash", tool_input: { command: "git push -f" } }), encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const decision = JSON.parse(result.stdout).hookSpecificOutput;
+    assert.equal(decision.permissionDecision, "deny");
+    assert.match(decision.permissionDecisionReason, /^R1 ·/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("el_hook_corre_si_se_lanza_por_una_ruta_con_enlace_simbolico", () => {
+  // Claude Code lanza `${CLAUDE_PROJECT_DIR}/.claude/hooks/…`: si el proyecto cuelga de un enlace (/var → /private/var),
+  // el script debe seguir rechazando. Si no corre, el hook deja pasar todo sin avisar.
+  const real = realpathSync(mkdtempSync(join(tmpdir(), "rules-guard-ln-")));
+  const link = join(real, "via-enlace");
+  try {
+    symlinkSync(join(PACKAGE, ".apm/hooks/scripts"), link);
+    const r = spawnSync("node", [join(link, "rules-guard.mjs")], { input: JSON.stringify({ cwd: real, tool_name: "Bash", tool_input: { command: "git push -f" } }), encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(JSON.parse(r.stdout || "{}").hookSpecificOutput?.permissionDecisionReason ?? "", /^R1 ·/);
+  } finally {
+    rmSync(real, { recursive: true, force: true });
+  }
 });
