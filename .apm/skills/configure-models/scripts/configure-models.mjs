@@ -50,12 +50,29 @@ export function baseModel(id) {
   return id?.replace(/\[.*\]$/, "").replace(/(-(low|medium|high|xhigh|max|fast|thinking|\d{8}))+$/, "") ?? null;
 }
 
+// Familia del modelo en Cursor (composer, grok, claude, gpt): distintas para la doble revisión.
+export function modelFamily(id) {
+  if (!id) return null;
+  const base = baseModel(id);
+  if (/^composer/i.test(base)) return "composer";
+  if (/^(cursor-)?grok/i.test(base)) return "grok";
+  if (/^claude|^opus$|^sonnet$|^haiku$/i.test(base)) return "claude";
+  if (/^gpt/i.test(base)) return "gpt";
+  return base;
+}
+
+// Clave para excluir candidatos y comprobar la pareja de revisores: familia en Cursor, base en el resto.
+export function distinctnessKey(profiles, tool, id) {
+  if (profiles.tools?.[tool]?.distinctBy === "family") return modelFamily(id);
+  return baseModel(id);
+}
+
 // Primera coincidencia gana. Los modelos se prueban en el orden de la lista del nivel, sin los de exclude ni
 // sus otras versiones.
 export function resolveModel(profiles, tool, tier, models, exclude = []) {
   const patterns = profiles.tools?.[tool]?.patterns?.[tier] ?? [];
-  const excluded = new Set(exclude.filter(Boolean).map(baseModel));
-  const ids = models.map((m) => (typeof m === "string" ? m : m.id)).filter((id) => !excluded.has(baseModel(id)));
+  const excluded = new Set(exclude.filter(Boolean).map((id) => distinctnessKey(profiles, tool, id)));
+  const ids = models.map((m) => (typeof m === "string" ? m : m.id)).filter((id) => !excluded.has(distinctnessKey(profiles, tool, id)));
   for (const source of patterns) {
     const found = ids.find((id) => new RegExp(source).test(id));
     if (found) return found;
@@ -83,7 +100,9 @@ export function proposeAll(profiles, tool, models) {
 }
 
 // La pareja de agentes que revisan: vale como revisión doble si los dos llevan un modelo y es distinto.
-export function reviewPair(profiles, choices) {
+export function reviewPair(profiles, choices, tool) {
+  const familyDistinct = profiles.tools?.[tool]?.distinctBy === "family";
+  const key = (model) => distinctnessKey(profiles, tool, model);
   return Object.entries(profiles.agents)
     .filter(([, profile]) => profile.differsFrom)
     .map(([agent, { differsFrom }]) => {
@@ -91,11 +110,13 @@ export function reviewPair(profiles, choices) {
       const models = agents.map((name) => choices[name] ?? null);
       const reason = models.includes(null)
         ? `${agents.filter((_, i) => models[i] === null).join(" y ")} sin modelo`
-        : baseModel(models[0]) !== baseModel(models[1])
+        : key(models[0]) !== key(models[1])
           ? null
           : models[0] === models[1]
             ? `${agents.join(" y ")} usan el mismo modelo, ${models[0]}`
-            : `${agents.join(" y ")} usan versiones del mismo modelo, ${models.join(" y ")}`;
+            : familyDistinct
+              ? `${agents.join(" y ")} usan modelos de la misma familia (${key(models[0])}), ${models.join(" y ")}`
+              : `${agents.join(" y ")} usan versiones del mismo modelo, ${models.join(" y ")}`;
       return { agents, models, distinct: reason === null, reason };
     })[0] ?? null;
 }
@@ -738,7 +759,7 @@ export function planChoices({ profiles, tool, detection, saved: stored, manual =
   }
   // La propuesta de quien tiene que diferir se calcula contra lo elegido, que puede no ser lo propuesto.
   for (const [agent, { tier, differsFrom }] of Object.entries(profiles.agents)) {
-    if (!differsFrom || !["propuesta", "reemplazado"].includes(source[agent]) || baseModel(choices[agent]) !== baseModel(choices[differsFrom])) continue;
+    if (!differsFrom || !["propuesta", "reemplazado"].includes(source[agent]) || distinctnessKey(profiles, tool, choices[agent]) !== distinctnessKey(profiles, tool, choices[differsFrom])) continue;
     choices[agent] = resolveModel(profiles, tool, tier, pool, [choices[differsFrom]]);
   }
   // Los proveedores que se quedan sin modelo: el de la propuesta y los de lo guardado.
@@ -753,7 +774,7 @@ export function planChoices({ profiles, tool, detection, saved: stored, manual =
     if (!record) notes.push(`Falta la base de transferencia de «${who}» (RGPD cap. V): no se aplica ningún modelo suyo hasta declararla con --basis y --source.`);
     else if (record.basis === "ninguna") notes.push(`«${who}» está declarado sin base de transferencia: no se aplica ningún modelo suyo.`);
   }
-  const pair = reviewPair(profiles, choices);
+  const pair = reviewPair(profiles, choices, tool);
   if (pair && !pair.distinct) {
     notes.push(`La revisión de pull requests usa dos modelos distintos y ahora no puede: ${pair.reason}.`);
   }
@@ -1091,7 +1112,7 @@ export function reviewModels({ profiles, root, tool }) {
     else models[agent] = getModel(readFileSync(file, "utf8"), profiles.tools[tool].extension);
   }
   if (missing.length) return { tool, models, distinct: false, missing, reason: `faltan ${missing.join(", ")}: ejecuta apm install` };
-  const { distinct, reason } = reviewPair(profiles, models);
+  const { distinct, reason } = reviewPair(profiles, models, tool);
   return { tool, models, distinct, missing, reason };
 }
 
