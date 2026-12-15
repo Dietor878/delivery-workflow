@@ -689,7 +689,8 @@ const cierre = (id, tasks) => comentario(id, "ada", "CONTRIBUTOR", `<!-- Cierre 
 
 test("un comentario de ronda o de cierre se reconoce por la primera línea", () => {
   assert.equal(roundMark("<!-- Ronda 3 -->\nTasks: TASK-02"), "Ronda 3");
-  assert.equal(roundMark("<!-- Ronda 9 -->\nTasks: TASK-02"), "Ronda 9");
+  assert.equal(roundMark("<!-- Ronda 7 -->\nTasks: TASK-02"), "Ronda 7");
+  assert.equal(roundMark("<!-- Ronda 9 -->\nTasks: TASK-02"), null);
   assert.equal(roundMark("<!-- Cierre -->"), "Cierre");
   assert.equal(roundMark("Texto\n<!-- Cierre -->"), null);
   assert.equal(roundMark("<!-- Revisión 1 -->"), null);
@@ -785,11 +786,10 @@ test("trace confirma el rastro y no cuenta el de una cuenta ajena", async () => 
   await assert.rejects(run(["trace", "7"], { run: issueConTasks(foreign), warn: () => {} }), { code: 7 });
 });
 
-test("rounds y trace leen la ronda 9 de una issue vieja", async () => {
+test("rounds no cuenta la ronda 9 de una issue vieja", async () => {
   const comments = [ronda(1, 9, "TASK-02 TASK-06")];
   const text = await run(["rounds", "7"], { run: issueConComentarios(comments) });
-  assert.match(text, /=== Ronda 9 ===\nTasks: TASK-02/);
-  assert.match(await run(["trace", "7"], { run: issueConTasks(comments) }), /tienen rastro/);
+  assert.doesNotMatch(text, /=== Ronda 9 ===/);
 });
 
 test("trace no exige rastro a las tasks de ronda 0 y sigue exigiéndolo a las de las rondas", async () => {
@@ -971,7 +971,7 @@ test("read --round y --task con Ronda filtran Plan por audiencia y por ronda", a
   assert.equal(inferPlanAudience({ round: "cierre" }), "cierre");
 });
 
-test("read --round 8 devuelve la ronda 8 de un plan viejo", async () => {
+test("read --round 8 sale con error y el máximo de 7", async () => {
   const OLD = [
     TOP,
     "## Spec",
@@ -984,9 +984,10 @@ test("read --round 8 devuelve la ronda 8 de un plan viejo", async () => {
     "## Tasks",
   ].join("\n\n");
   const call = async () => JSON.stringify({ body: OLD });
-  const out = await run(["read", "7", "--section", "plan", "--round", "8"], { run: call });
-  assert.match(out, /### Análisis de impacto/);
-  assert.match(out, /### Ronda 8\n\nDetalle de la ronda 8\./);
+  await assert.rejects(
+    run(["read", "7", "--section", "plan", "--round", "8"], { run: call }),
+    (error) => error.code === 1 && /de 1 a 7/.test(error.message),
+  );
 });
 
 test("read con --audience desconocido sale con 1 y no escribe en la issue (CB-01)", async () => {

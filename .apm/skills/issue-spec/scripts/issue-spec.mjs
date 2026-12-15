@@ -247,15 +247,13 @@ export function formatReviewNotes({ reviewDecision, reviews = [], comments = [],
   return `${lines.join("\n").trim()}\n`;
 }
 
-// Primera línea de un comentario de ronda o de cierre. Lo que se escribe admite rondas 1 a 7,
-// el máximo del ciclo; lo que se lee admite hasta la 9, para las issues viejas con rondas 8 o 9.
-export const ROUND_FIRST_LINE_WRITE = /^<!-- (Ronda [1-7]|Cierre) -->[ \t]*$/;
-export const ROUND_FIRST_LINE_READ = /^<!-- (Ronda [1-9]|Cierre) -->[ \t]*$/;
+// Primera línea de un comentario de ronda o de cierre: rondas 1 a 7, el máximo del ciclo.
+export const ROUND_FIRST_LINE = /^<!-- (Ronda [1-7]|Cierre) -->[ \t]*$/;
 
 const firstCommentLine = (text) => normalize(text ?? "").trim().split("\n")[0] ?? "";
 
 export function roundMark(body) {
-  return firstCommentLine(body).match(ROUND_FIRST_LINE_READ)?.[1] ?? null;
+  return firstCommentLine(body).match(ROUND_FIRST_LINE)?.[1] ?? null;
 }
 
 // Una cuenta automática: en GitHub, type Bot o login acabado en [bot]; en GitLab, las de tokens de proyecto o grupo.
@@ -294,11 +292,11 @@ export function taskBlock(tasks, id) {
 
 // La ronda declarada en el bloque de una task («- **Ronda:** 1» o «Ronda 1»), o null si no consta.
 export function taskRound(block) {
-  const match = normalize(block ?? "").match(/(?:\*\*Ronda:\*\*|\bRonda:?)\s*(0|[1-9]|cierre)\b/i);
+  const match = normalize(block ?? "").match(/(?:\*\*Ronda:\*\*|\bRonda:?)\s*(0|[1-7]|cierre)\b/i);
   return match ? match[1].toLowerCase() : null;
 }
 
-const PLAN_ROUND_HEADING = /^### Ronda (0|[1-9]|cierre)\b/i;
+const PLAN_ROUND_HEADING = /^### Ronda (0|[1-7]|cierre)\b/i;
 
 const PLAN_SHARED_FOR_AUDIENCE = {
   code: new Set([
@@ -371,8 +369,8 @@ function parsePlanAudience(value) {
 
 // Lo que pide `read`: el cuerpo entero, una sección, varias (con su encabezado) o el bloque de una task.
 export function readParts(body, { section, task, round, audience } = {}) {
-  if (round !== undefined && !/^(?:0|[1-9]|cierre)$/i.test(String(round))) {
-    throw new IssueSpecError("--round tiene que ser 0, de 1 a 9 o cierre.", 1);
+  if (round !== undefined && !/^(?:0|[1-7]|cierre)$/i.test(String(round))) {
+    throw new IssueSpecError("--round tiene que ser 0, de 1 a 7 o cierre.", 1);
   }
   if (!section && !task && round === undefined) return normalize(body);
   const parsed = parseBody(body);
@@ -647,7 +645,7 @@ function parseArgs(args) {
   const [command, number, ...rest] = args;
   if (!command || !/^\d+$/.test(number ?? "")) {
     throw new IssueSpecError(
-      "Uso: can-edit N | status N [--revision] | read N [--revision] [--section top|spec|plan|tasks[,…]] [--task TASK-NN] [--round 0|1..9|cierre] [--audience code|tests|concept|cierre] | top-hash N [--revision] | write N --expect-top H [--revision] [--spec F] [--plan F] [--tasks F] [--reset-tasks] | tick N TASK-NN [TASK-NN …] --expect-top H [--revision] | close-round N F [TASK-NN …] [--expect-top H] [--revision] | state N Borrador|Implementada|Fallida --expect-top H [--revision] | comment N F | rounds N [--revision] [--since-close] [--accept LOGINS] | trace N [--revision] [--accept LOGINS] | reviews N [--accept LOGINS] [--simple] [--summary] | revision N F",
+      "Uso: can-edit N | status N [--revision] | read N [--revision] [--section top|spec|plan|tasks[,…]] [--task TASK-NN] [--round 0|1..7|cierre] [--audience code|tests|concept|cierre] | top-hash N [--revision] | write N --expect-top H [--revision] [--spec F] [--plan F] [--tasks F] [--reset-tasks] | tick N TASK-NN [TASK-NN …] --expect-top H [--revision] | close-round N F [TASK-NN …] [--expect-top H] [--revision] | state N Borrador|Implementada|Fallida --expect-top H [--revision] | comment N F | rounds N [--revision] [--since-close] [--accept LOGINS] | trace N [--revision] [--accept LOGINS] | reviews N [--accept LOGINS] [--simple] [--summary] | revision N F",
       1,
     );
   }
@@ -847,7 +845,7 @@ async function execute(
       throw new IssueSpecError("El comentario de ronda no puede ser un comentario de revisión. Usa revision.", 1);
     }
     const first = firstCommentLine(text);
-    if (/^<!--\s*(ronda|cierre)/i.test(first) && !ROUND_FIRST_LINE_WRITE.test(first)) {
+    if (/^<!--\s*(ronda|cierre)/i.test(first) && !ROUND_FIRST_LINE.test(first)) {
       throw new IssueSpecError("La primera línea tiene que ser solo <!-- Ronda N -->, de 1 a 7, o <!-- Cierre -->. No se publica.", 1);
     }
   };
