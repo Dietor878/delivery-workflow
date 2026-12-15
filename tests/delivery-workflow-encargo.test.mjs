@@ -568,3 +568,24 @@ test("skills_sin_parrafo_de_cuatro_herramientas", () => {
     assert.doesNotMatch(readFileSync(claudeSkill, "utf8"), forbidden);
   }
 });
+
+// Suite de partida: TASK-01 antes de la ronda 1, y code-tester separa lo que ya fallaba.
+test("suite_de_partida_antes_de_la_ronda_1", () => {
+  const skill = readFileSync(SKILL, "utf8");
+  const cycle = skill.slice(skill.indexOf("#### Ciclo completo"));
+  const stepOne = cycle.slice(cycle.indexOf("1. **Spec:**"), cycle.indexOf("2. **Rondas de código:**"));
+  assert.match(stepOne, /Con TASK-01 sin marcar, lanza un `code-tester` \(`Ronda: 0`\) para la suite de partida/, "el paso 1 lanza la suite de partida antes de la ronda 1");
+  assert.match(stepOne, /márcala y ponla en `Tasks:` de la ronda 1/, "TASK-01 queda en el rastro de la ronda 1");
+});
+
+test("code_tester_separa_fallos_preexistentes", () => {
+  const codeTest = readFileSync(join(AGENTS, "code-tester.agent.md"), "utf8");
+  assert.match(codeTest, /También en TASK-01, antes de la ronda 1 y con el código sin tocar: es la suite de partida/);
+  assert.match(codeTest, /En TASK-01, ejecuta una sola vez la suite completa[^\n]*sin escribir tests ni cambiar ficheros/);
+  assert.match(codeTest, /Al cerrar el bloque, antes de juzgar la suite, lee ese estado en el reporte de TASK-01, `<tmp>\/delivery-<N>-r0-1\/code-tester\.md`/);
+  assert.match(codeTest, /Sin estado de partida, todo fallo cuenta como nuevo/);
+  const onFailure = codeTest.split("\n").find((line) => line.startsWith("- **Si un test falla:**"));
+  assert.ok(onFailure, "code-tester dice qué hacer si un test falla");
+  assert.match(onFailure, /Si ya fallaba en la suite de partida, anótalo en los fallos preexistentes: no cambia el veredicto/);
+  assert.match(onFailure, /Si no, el veredicto es fallo/);
+});

@@ -90,7 +90,7 @@ Patrón de parseo:
 ^Task:\s+((?:TASK-[0-9]{2}(?:\s+TASK-[0-9]{2})*)|-)\s*$
 ```
 
-`Ronda: N` (1–9) casa con el comentario `<!-- Ronda N -->` y `Ronda: cierre` con `<!-- Cierre -->`. Lo parsea la telemetría en `scripts/telemetry/assignment.mjs`.
+`Ronda: N` (1–9) casa con el comentario `<!-- Ronda N -->` y `Ronda: cierre` con `<!-- Cierre -->`.
 
 El encargo a `code-developer`, `code-tester`, `concept-developer` y `concept-tester` añade una línea `Reporte: <ruta>` con un fichero fuera del repositorio, uno por llamada: `<tmp>/delivery-<N>-r<ronda>-<paso>/<agente>.md` (p. ej. `<tmp>/delivery-295-r5-2.2/code-tester.md`): `<N>` la issue, `<ronda>` la ronda de código de la llamada (en el cierre, la última) y `<paso>` el número del paso de «Ciclo completo» que la lanza. Si un mismo paso lanza dos veces el mismo agente con la misma ronda, la segunda lleva el sufijo `-2`. `<tmp>` es el directorio temporal del sistema. El fichero es temporal: solo sirve durante el ciclo. El agente deja ahí el reporte completo, lo publica en la issue con `issue-spec comment` (primera línea `<!-- Reporte <agente> -->`) y devuelve al chat como mucho 10 líneas: el veredicto, sus hallazgos con `fichero:línea` y el enlace al comentario. Si no puede escribirlo o el encargo no trae `Reporte:`, devuelve el reporte completo en el chat. Los comentarios de ronda y de cierre, el encargo de `legal-advisor` y el de la ronda siguiente toman las listas de esas líneas y enlazan el reporte; si el agente dice que no caben, toman las que faltan del fichero; si no existe o el agente devolvió el reporte completo en el chat, las toman de su respuesta.
 
@@ -98,7 +98,7 @@ El encargo a `code-developer`, `code-tester`, `concept-developer` y `concept-tes
 
 El **bloque** son las tasks de `code-developer` de la issue. Para el **Ciclo lite** (cualquier tipo de tarea de hasta tres ficheros nombrados), sigue `references/flows.md`.
 
-1. **Spec:** `concept-developer`, ronda 0. Escribe `## Spec`, `## Plan` y `## Tasks` (o las publica con `issue-spec revision` si no se puede editar o son cambios pedidos). El encargo nombra los ficheros que cita la issue, sin rangos de líneas: los rangos los localiza `concept-developer`. Si su reporte trae «Consultas legales», sigue el paso 4 antes de la ronda 1.
+1. **Spec:** `concept-developer`, ronda 0. Escribe `## Spec`, `## Plan` y `## Tasks` (o las publica con `issue-spec revision` si no se puede editar o son cambios pedidos). El encargo nombra los ficheros que cita la issue, sin rangos de líneas: los rangos los localiza `concept-developer`. Si su reporte trae «Consultas legales», sigue el paso 4 antes de la ronda 1. Con TASK-01 sin marcar, lanza un `code-tester` (`Ronda: 0`) para la suite de partida; márcala y ponla en `Tasks:` de la ronda 1.
 2. **Rondas de código:** Como máximo 9. `code-tester` entra solo en la ronda de la última task de `code-developer` y prueba todas las rondas juntas. En cada una:
    1. Si queda una task de `code-developer` sin marcar (línea `Por agente:` de `issue-spec status N`), lanza un `code-developer` nuevo con la primera (`--section spec,plan --task TASK-NN --round R`).
    2. Si después de esta task no queda ninguna de `code-developer` sin marcar, lanza un `code-tester` nuevo (`--section spec,plan` sin `--round`, y sus `--task`); si en esta ronda no se llamó a `code-developer`, su encargo lo dice. Si queda alguna, la ronda no lleva `code-tester`.
