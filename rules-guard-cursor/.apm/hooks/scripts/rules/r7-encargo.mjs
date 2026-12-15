@@ -4,7 +4,7 @@ export const id = "R7";
 const BLOCK = [
   ["Issue", /^Issue:\s+([1-9][0-9]*)\s*$/],
   ["Huella", /^Huella:\s+([0-9a-f]+)\s*$/],
-  ["Ronda", /^Ronda:\s+(0|[1-9]|cierre)\s*$/],
+  ["Ronda", /^Ronda:\s+(0|[1-7]|cierre)\s*$/],
   ["Task", /^Task:\s+((?:TASK-[0-9]{2}(?:\s+TASK-[0-9]{2})*)|-)\s*$/],
 ];
 const NEED_REPORT = new Set(["concept-developer", "code-developer", "code-tester", "concept-tester"]);

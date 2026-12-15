@@ -57,6 +57,11 @@ test("formato_fijo_issue_huella_ronda_task", () => {
   for (const pattern of PARSE_PATTERNS) {
     assert.ok(telemetry.includes(pattern), `assignment.mjs debe incluir el patrón de parseo ${pattern}`);
   }
+  // El hook de reglas comprueba el mismo bloque con su propia copia del patrón.
+  const r7 = readFileSync(join(root, "rules-guard-claude/.apm/hooks/scripts/rules/r7-encargo.mjs"), "utf8");
+  for (const pattern of PARSE_PATTERNS) {
+    assert.ok(r7.includes(pattern), `r7-encargo.mjs debe incluir el patrón de parseo ${pattern}`);
+  }
   assert.ok(skill.includes("<!-- Ronda N -->"), "SKILL debe correlacionar con <!-- Ronda N -->");
   assert.ok(skill.includes("<!-- Cierre -->"), "SKILL debe correlacionar con <!-- Cierre -->");
   assert.match(
