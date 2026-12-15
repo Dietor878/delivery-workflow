@@ -9,10 +9,12 @@ Desde la raíz del repositorio:
 ```bash
 node --test tests/*.mjs
 node --test tests/discord-pr-notifications/*.test.mjs
-bash tests/scripts.test.sh
+TMPDIR="${TMPDIR%/}" bash tests/scripts.test.sh
 uv run --no-project --python 3.15 --with pytest --with markdownify --with beautifulsoup4 --with docutils python -m pytest -p no:cacheprovider tests/docs_rag
 bash tests/apm-audit.test.sh
 ```
+
+En macOS, el `$TMPDIR` del sistema termina en `/` y `tests/scripts.test.sh` falla con él; el prefijo `TMPDIR="${TMPDIR%/}"` de la tercera línea lo quita y en Linux no cambia nada.
 
 Los tests de Python cubren el paquete `docs_rag` de `/setup-docs-rag` sin red, Qdrant ni modelos; necesitan [uv](https://docs.astral.sh/uv/). `bash tests/apm-audit.test.sh` crea una copia temporal del paquete, excluye el estado local y los artefactos generados, regenera allí los artefactos APM y ejecuta `apm audit --ci`. Al terminar, elimina la copia temporal y deja intacto el checkout.
 

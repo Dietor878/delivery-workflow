@@ -5,9 +5,9 @@ Paquete [APM](https://github.com/microsoft/apm) para agentes de IA. Lleva una ta
 ## Qué hace
 
 - Entrevista la idea, la deja como issue con rama y pull request, y escribe spec, plan y tasks en la issue.
-- Implementa en rondas de código y tests (hasta nueve); cada ronda y cada cierre dejan un comentario en la issue, y cada agente del ciclo deja ahí su reporte, que el comentario de la ronda enlaza. Los cambios de hasta tres ficheros nombrados en la issue que no cambian el contrato ni el comportamiento de algo que otros usan van por el [ciclo lite](GLOSSARY.md), o una revisión de `concept-tester` si solo cambia documentación que ningún test lee.
+- Implementa en rondas de código y tests (hasta siete); cada ronda y cada cierre dejan un comentario en la issue, y cada agente del ciclo deja ahí su reporte, que el comentario de la ronda enlaza. Los cambios de hasta tres ficheros nombrados en la issue que no cambian el contrato ni el comportamiento de algo que otros usan van por el [ciclo lite](GLOSSARY.md), o una revisión de `concept-tester` si solo cambia documentación que ningún test lee.
 - Cierra con commit, push y petición de revisión; si la revisión pide cambios, repite el ciclo (un cambio pedido de hasta tres ficheros con las mismas condiciones va por el ciclo lite).
-- Para en caso de dato faltante, secreto o novena ronda fallida.
+- Para en caso de dato faltante, secreto o séptima ronda fallida.
 
 **Una sesión, una issue** en team mode; en un chat nuevo, «continúa #N» retoma el estado. El [lote](GLOSSARY.md) crea varias issues con worktree cada una (solo team mode). `/review-pr` revisa una pull request cuando lo pides: [cómo funciona](docs/REVIEW-PR.md).
 
