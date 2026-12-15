@@ -112,6 +112,18 @@ test("opencode_traduce_herramientas", () => {
   assert.equal("agent_type" in t({ tool: "shell", input: { command: "ls" }, sessionID: "s", agent: "x" }), false);
 });
 
+test("opencode_lee_los_campos_reales_de_opencode", () => {
+  // Campos capturados con opencode 2.4.3: las herramientas de fichero usan `path`.
+  const t = (event) => plugin.toCall(event, "/p");
+  assert.deepEqual(t({ tool: "read", input: { path: ".env" } }).tool_input, { file_path: ".env" });
+  assert.deepEqual(t({ tool: "write", input: { path: ".env", content: "x" } }).tool_input, { file_path: ".env" });
+  assert.deepEqual(t({ tool: "edit", input: { path: ".env", oldString: "a", newString: "b" } }).tool_input, { file_path: ".env" });
+  assert.deepEqual(t({ tool: "grep", input: { pattern: "x", path: ".env" } }).tool_input, { path: ".env" });
+  assert.deepEqual(t({ tool: "shell", input: { command: "ls", timeout: 5 } }).tool_input, { command: "ls" });
+  assert.deepEqual(t({ tool: "subagent", input: { agent: "x", description: "d", prompt: "p" } }).tool_input, { subagent_type: "x", prompt: "p" });
+  assert.deepEqual(t({ tool: "read", input: { path: "real", filePath: "otro" } }).tool_input, { file_path: "real" });
+});
+
 test("opencode_error_propio_no_rechaza", async () => {
   const { hook, dispose } = await load();
   try {

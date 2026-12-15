@@ -382,7 +382,7 @@ test("el_hook_deja_pasar_si_falla_por_un_error_propio", () => {
   }
 });
 
-test("el_paquete_registra_el_hook_pre_tool_use_de_claude", () => {
+test("el_paquete_registra_el_hook_pre_tool_use_de_claude", async () => {
   const manifest = readFileSync(join(root, "apm.yml"), "utf8");
   assert.match(manifest, /^ {4}- \.\/rules-guard-claude$/m);
   assert.match(readFileSync(join(PACKAGE, "apm.yml"), "utf8"), /^targets: \[claude\]$/m);
@@ -398,10 +398,10 @@ test("el_paquete_registra_el_hook_pre_tool_use_de_claude", () => {
   const listed = [...text.matchAll(/^ {2}"(r[1-8]-[a-z-]+\.mjs)",$/gm)].map((m) => m[1]);
   assert.equal(listed.length, 8);
   for (const file of listed) assert.ok(existsSync(join(PACKAGE, ".apm/hooks/scripts/rules", file)), file);
-  assert.deepEqual(
-    execFileSync("git", ["ls-files", "--", "*rules-guard.mjs"], { cwd: root, encoding: "utf8" }).trim().split("\n"),
-    ["rules-guard-claude/.apm/hooks/scripts/rules-guard.mjs"],
-  );
+  // La fuente es única; las demás copias las genera sync-rules-guard.mjs (COPIES) y las comprueba su test.
+  const { SOURCE, COPIES } = await import("../.github/scripts/sync-rules-guard.mjs");
+  const tracked = execFileSync("git", ["ls-files", "--", "*/rules-guard.mjs"], { cwd: root, encoding: "utf8" }).trim().split("\n").sort();
+  assert.deepEqual(tracked, [SOURCE, ...COPIES].map((dir) => `${dir}/rules-guard.mjs`).sort());
 });
 
 test("los_comandos_se_leen_enteros", () => {

@@ -26,7 +26,7 @@ function text(value: unknown): string | undefined {
 /** Traduce una herramienta de opencode a la llamada normalizada, o null si no se evalúa. */
 export function toCall(event: ToolEvent, cwd: string): Call | null {
   const input = event.input && typeof event.input === "object" ? (event.input as JsonRecord) : {};
-  const file = text(input.filePath) ?? text(input.file_path) ?? text(input.path);
+  const file = text(input.path) ?? text(input.filePath) ?? text(input.file_path);
   let call: Call | null = null;
   switch (event.tool) {
     case "shell":
