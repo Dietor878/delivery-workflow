@@ -75,6 +75,11 @@ Ruta: `.apm/`. Skills, agentes y sus scripts, que `apm install` copia a la herra
 | Servicios (telemetría) | `.apm/skills/setup-langfuse/scripts/telemetry/**/*.mjs` | Envío OTLP, enmascarado, cola local, estado de sesión, correlación (una traza por sesión del orquestador, un span por subagente) y parseo del encargo. Ligera. |
 | Servicios (feedback) | `.apm/skills/report-feedback/scripts/*.mjs`, `.apm/skills/report-feedback/scripts/*.sh` | Borrador desde trazas, dedupe y apertura de `issues/new`. Ligera. |
 | Shared (Langfuse) | `.apm/skills/setup-langfuse/assets/`, `.apm/skills/report-feedback/` | Compose de Langfuse v4, matriz de capacidades, diseño de adaptadores y plugin OpenCode. La plantilla y la etiqueta de feedback viven en `.github/ISSUE_TEMPLATE/`. |
+| Presentación (hook de reglas) | `rules-guard-claude/.apm/hooks/scripts/rules-guard.mjs` | Lee la entrada del hook `PreToolUse`, la normaliza, recorre las reglas y escribe el rechazo. |
+| Servicios (hook de reglas) | `rules-guard-claude/.apm/hooks/scripts/rules/*.mjs` | Una regla por fichero. Ligera. |
+| Infraestructura (hook de reglas) | `rules-guard-claude/.apm/hooks/scripts/lib/git-context.mjs` | Llamadas a `git` con `timeout`. |
+| Shared (hook de reglas) | `rules-guard-claude/.apm/hooks/scripts/lib/shell.mjs` | Lectura de órdenes de Bash, sin negocio ni entrada/salida. |
+| Raíz de composición (hook de reglas) | `rules-guard-claude/apm.yml` | Manifiesto del subpaquete, `targets: [claude]`. |
 
 ### Módulos
 
@@ -92,6 +97,7 @@ Ruta: `.apm/`. Skills, agentes y sus scripts, que `apm install` copia a la herra
 | `.apm/agents/*.agent.md` | Presentación | Frontmatter del agente. |
 | `.apm/skills/setup-langfuse/assets/opencode-plugin/index.ts` | Integración | Plantilla del plugin que `apply` copia a `.opencode/plugins/delivery-workflow-langfuse/`; API V2 `Plugin.define`. |
 | `apm.yml` | Manifiesto | Versión, destinos y MCP. |
+| `rules-guard-claude/.apm/hooks/*.json` | Registro del hook | Formato de hooks de Claude Code. APM reescribe la ruta del script a `.claude/hooks/rules-guard-claude/scripts/` y copia la carpeta `scripts/` entera. |
 
 ### Intensidad y organización
 

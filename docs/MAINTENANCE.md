@@ -34,10 +34,6 @@ opencode no lista las skills al escribir `/`; Claude Code y Cursor sí. Por eso 
 
 Declara el paquete con la ruta relativa, no como `venturars/delivery-workflow/opencode-commands#vX.Y.Z`. El paquete no puede listarse a sí mismo con otra etiqueta ([Publicar una versión](#publicar-una-versión)): `apm update` pediría dos commits del mismo repositorio. La ruta relativa sale siempre del mismo commit que el paquete principal, y `self-release.py` y la comprobación de la pull request, que solo buscan `venturars/delivery-workflow` o `venturars/delivery-workflow#…`, no la tocan. `tests/skill-commands.test.mjs` lo comprueba. La `version` de `opencode-commands/apm.yml` no se usa: no la cambies.
 
-## Hook de reglas
-
-`rules-guard-claude/` es otro paquete APM aparte, con `targets: [claude]`, y el `apm.yml` de la raíz lo declara como `./rules-guard-claude`. Lleva el hook en `.apm/hooks/rules-guard.json` y una sola copia del script en `.apm/hooks/scripts/`, con una regla por fichero en `rules/`. Para añadir una regla, crea su fichero, añádelo a `RULE_FILES` en `rules-guard.mjs` y súmale sus casos a `tests/rules-guard.test.mjs`. Las reglas y su alcance están en [RULES-GUARD.md](RULES-GUARD.md).
-
 Los prompts salen de las skills y no se editan a mano. Al añadir, renombrar o quitar una skill, o al cambiar su `description`, regenéralos desde la raíz del repositorio y sube el resultado:
 
 ```bash
@@ -47,6 +43,10 @@ node .github/scripts/generate-skill-commands.mjs
 `node .github/scripts/generate-skill-commands.mjs --check` no escribe nada: sale con error si falta un comando, sobra uno o no coincide con su skill. Lo ejecuta `tests/skill-commands.test.mjs`. La cabecera de cada skill lleva `name` igual que su carpeta y `description` entre comillas dobles en una sola línea. El generador solo borra los prompts que él escribió para una skill que ya no existe: un comando escrito a mano en esa carpeta, sin skill, se queda.
 
 Si la persona ya tiene un comando propio con el nombre de una skill, `apm install` lo conserva y avisa; con `--force` lo sobrescribe. APM regenera los comandos que instaló: una edición a mano se pierde.
+
+## Hook de reglas
+
+`rules-guard-claude/` es otro paquete APM aparte, con `targets: [claude]`, y el `apm.yml` de la raíz lo declara como `./rules-guard-claude`, igual que `./opencode-commands` en [Comandos de las skills](#comandos-de-las-skills). Lleva el hook en `.apm/hooks/rules-guard.json` y una sola copia del script en `.apm/hooks/scripts/`, con una regla por fichero en `rules/`. Para añadir una regla, crea su fichero, añádelo a `RULE_FILES` en `rules-guard.mjs` y súmale sus casos a `tests/rules-guard.test.mjs`. Las reglas y su alcance están en [RULES-GUARD.md](RULES-GUARD.md).
 
 ## Probar el paquete
 
