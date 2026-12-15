@@ -25,7 +25,7 @@ export function check(call) {
       return `R7 · Todo encargo del ciclo empieza con el bloque fijo: al encargo a \`${agent}\` le falta la línea \`${key}:\` (o no es la ${i + 1}.ª del prompt, o no cumple el formato). ${REMINDER}`;
     }
   }
-  if (NEED_REPORT.has(agent) && !/^Reporte:\s+\S/m.test(prompt)) {
+  if (NEED_REPORT.has(agent) && !/^Reporte:[ \t]+\S/m.test(prompt)) {
     return `R7 · El encargo a \`${agent}\` lleva el bloque, pero le falta la línea \`Reporte: <ruta>\`. ${REMINDER}`;
   }
   return null;
