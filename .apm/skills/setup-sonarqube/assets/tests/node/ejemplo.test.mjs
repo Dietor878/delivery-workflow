@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { configuracionEjemplo } from "./fixtures/ejemplo.mjs";
 
-test("la fixture de ejemplo trae el nombre esperado", () => {
+test("la configuración de ejemplo trae el nombre esperado", () => {
+  const configuracionEjemplo = Object.freeze({
+    nombre: "ejemplo",
+    activo: true,
+    reintentos: 0,
+  });
   assert.equal(configuracionEjemplo.nombre, "ejemplo");
 });

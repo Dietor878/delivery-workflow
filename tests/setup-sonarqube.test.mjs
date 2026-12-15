@@ -329,14 +329,18 @@ test("apply en Node fija lcov y no toca los tests existentes (Escenario 3)", asy
 });
 
 test("el comando de cobertura de Node escribe coverage/lcov.info con el esqueleto", { timeout: 60000 }, async () => {
+  // El test crea su propio módulo fuente y un test que lo importa: no depende del esqueleto.
   const root = project({ files: NODE });
   await apply(root);
+  writeFileSync(join(root, "modulo.mjs"), "export function suma(a, b) {\n  return a + b;\n}\n");
+  writeFileSync(join(root, "tests/modulo.test.mjs"), "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { suma } from '../modulo.mjs';\ntest('suma', () => { assert.equal(suma(1, 2), 3); });\n");
   // NODE_TEST_CONTEXT lo pone node --test en sus hijos: sin quitarlo, el hijo no escribe el lcov.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const r = spawnSync("sh", ["-c", "mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info"], { cwd: root, encoding: "utf8", env });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(readFileSync(join(root, "coverage/lcov.info"), "utf8"), /^SF:/m);
+  const lcov = readFileSync(join(root, "coverage/lcov.info"), "utf8");
+  assert.match(lcov, /^SF:.*modulo\.mjs$/m, "SF: apunta a modulo.mjs");
 });
 
 test("apply sin ecosistema soportado escribe sin cobertura, sin esqueleto y avisa (Escenario 4)", async () => {
@@ -444,6 +448,40 @@ test("detect y apply funcionan sin remoto, sin gh y sin FORGE_TOKEN (Escenario 6
     if (oldForge === undefined) delete process.env.FORGE_TOKEN;
     else process.env.FORGE_TOKEN = oldForge;
   }
+});
+
+test("el test de ejemplo Python no pide fixtures ajenas y usa tmp_path, con un conftest.py ajeno (Escenario 1)", { skip: !hasPython && "pytest no está instalado" }, async () => {
+  const ajeno = "import pytest\n\n\n@pytest.fixture\ndef otra():\n    return 1\n";
+  const root = project({ files: { ...PY, "tests/conftest.py": ajeno } });
+  const r = JSON.parse(await apply(root));
+  assert.equal(byPath(r.files)["tests/conftest.py"], "conservado");
+  assert.equal(byPath(r.files)["tests/test_ejemplo.py"], "creado");
+  assert.equal(readFileSync(join(root, "tests/conftest.py"), "utf8"), ajeno, "el conftest ajeno queda igual");
+  const body = readFileSync(join(root, "tests/test_ejemplo.py"), "utf8");
+  const firmas = [...body.matchAll(/^def (test_\w+)\(([^)]*)\):/gm)].map((m) => m[2].split(",").map((a) => a.trim()).filter(Boolean));
+  assert.ok(firmas.length >= 1, "hay al menos un test");
+  for (const args of firmas) assert.deepEqual(args, ["tmp_path"], JSON.stringify(args));
+  assert.doesNotMatch(body, /directorio_ejemplo|conftest/);
+  const r2 = spawnSync("python3", ["-m", "pytest", "-q", "tests/test_ejemplo.py"], { cwd: root, encoding: "utf8" });
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+});
+
+test("el test de ejemplo Node no importa fixtures/ejemplo.mjs y pasa con esa fixture ajena en el proyecto (Escenario 2)", { timeout: 60000 }, async () => {
+  const ajena = "export const otra = 1;\n";
+  const root = project({ files: { ...NODE, "tests/fixtures/ejemplo.mjs": ajena } });
+  const r = JSON.parse(await apply(root));
+  assert.equal(byPath(r.files)["tests/fixtures/ejemplo.mjs"], "conservado");
+  assert.equal(byPath(r.files)["tests/ejemplo.test.mjs"], "creado");
+  assert.equal(readFileSync(join(root, "tests/fixtures/ejemplo.mjs"), "utf8"), ajena, "la fixture ajena queda igual");
+  const body = readFileSync(join(root, "tests/ejemplo.test.mjs"), "utf8");
+  const imports = [...body.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
+  assert.deepEqual(imports, ["node:test", "node:assert/strict"]);
+  assert.doesNotMatch(body, /fixtures/);
+  assert.match(body, /Object\.freeze\(/, "la configuración inline va congelada");
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r2 = spawnSync(process.execPath, ["--test", "tests/ejemplo.test.mjs"], { cwd: root, encoding: "utf8", env });
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
 });
 
 // --- analyze ---
