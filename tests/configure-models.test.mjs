@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   loadProfiles,
   resolveModel,
@@ -13,8 +14,8 @@ import {
   baseModel,
 } from "../.apm/skills/configure-models/scripts/configure-models.mjs";
 
-const FIXTURES = new URL("./fixtures/configure-models/", import.meta.url).pathname;
-const AGENTS = new URL("../.apm/agents/", import.meta.url).pathname;
+const FIXTURES = fileURLToPath(new URL("./fixtures/configure-models/", import.meta.url));
+const AGENTS = fileURLToPath(new URL("../.apm/agents/", import.meta.url));
 const AGENT_COUNT = readdirSync(AGENTS).length;
 const profiles = loadProfiles();
 const cursorOutput = readFileSync(join(FIXTURES, "cursor-agent-models.txt"), "utf8");
@@ -62,7 +63,7 @@ test("cada nivel elige el primer patrón que coincide", () => {
   assert.equal(resolveModel(profiles, "cursor", "heavy", models), "composer-2.5");
   assert.equal(resolveModel(profiles, "cursor", "light", models), "composer-2.5");
   const withOpus = [{ id: "claude-opus-4-8" }, ...models];
-  assert.equal(resolveModel(profiles, "cursor", "heavy", withOpus), "claude-opus-4-8");
+  assert.equal(resolveModel(profiles, "cursor", "heavy", withOpus), "composer-2.5");
 });
 
 test("sin modelos detectados no se propone ninguno y todos heredan", () => {
@@ -144,12 +145,8 @@ test("una salida que no es una lista de modelos es desconocido", async () => {
 });
 
 test("runCommand corta un comando que no responde", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "cm-"));
-  const bin = join(dir, "colgado");
-  writeFileSync(bin, "#!/bin/sh\nsleep 30\n");
-  chmodSync(bin, 0o755);
   const started = Date.now();
-  const result = await runCommand(bin, [], { timeout: 300 });
+  const result = await runCommand(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { timeout: 300, cwd: tmpdir() });
   assert.equal(result.status, "timeout");
   assert.ok(Date.now() - started < 5000);
 });
@@ -323,7 +320,7 @@ test("reset deja los archivos como estaban y borra lo guardado", async () => {
   await exec(root, ["apply"]);
   const state = join(root, ".git", STATE_FILE);
   assert.ok(existsSync(state));
-  assert.equal(statSync(state).mode & 0o777, 0o600);
+  if (process.platform !== "win32") assert.equal(statSync(state).mode & 0o777, 0o600);
   await exec(root, ["reset"]);
   assert.deepEqual(snapshot(root), original);
   assert.deepEqual(JSON.parse(readFileSync(state, "utf8")).tools, {}, "no queda ninguna elección");
@@ -768,9 +765,10 @@ test("sin cursor-agent, detect con --models propone por nivel y no dice que fall
   const [d] = JSON.parse(await run(["detect", "--root", root, "--models", SESSION_MODELS], { run: noCursor }));
   assert.equal(d.status, "ok");
   const by = Object.fromEntries(d.proposal.map((p) => [p.agent, p.model]));
-  assert.equal(by["concept-developer"], "claude-opus-5-5-high");
-  assert.equal(by["code-developer"], "claude-sonnet-5-5-high");
-  assert.equal(by["code-tester"], "claude-sonnet-5-5-high");
+  assert.equal(by["concept-developer"], "composer-2.5-fast");
+  assert.equal(by["code-developer"], "composer-2.5-fast");
+  assert.equal(by["code-tester"], "composer-2.5-fast");
+  assert.equal(by["pr-second-reviewer"], "grok-4.7-high-fast");
   assert.ok(d.notes.some((n) => n.includes("--models")));
   assert.ok(!d.notes.some((n) => n.includes("No se pudo leer")));
 });
@@ -780,7 +778,7 @@ test("sin cursor-agent, apply con --models escribe todos los agentes y lo guarda
   const [r] = await exec(root, ["apply", "--models", SESSION_MODELS], noCursor);
   assert.equal(r.agents.length, AGENT_COUNT);
   assert.ok(r.agents.every((a) => a.model !== null && a.result === "cambiado"));
-  assert.equal(getModelMd(snapshot(root)["code-developer.md"]), "claude-sonnet-5-5-high");
+  assert.equal(getModelMd(snapshot(root)["code-developer.md"]), "composer-2.5-fast");
   assert.match(statusLine({ profiles, env: {}, root, tool: "cursor" }), new RegExp(`^configurado \\(cursor ${AGENT_COUNT}/${AGENT_COUNT}\\)$`));
 });
 
@@ -810,7 +808,7 @@ test("la propuesta da modelos distintos a los dos revisores cuando la herramient
   const cases = {
     claude: [["opus", "sonnet", "haiku"], "opus", "sonnet"],
     codex: [["gpt-5.1", "gpt-5.1-codex", "gpt-5.1-mini"], "gpt-5.1-codex", "gpt-5.1"],
-    cursor: [["claude-opus-5-5", "gpt-5-high", "composer-2.5"], "claude-opus-5-5", "gpt-5-high"],
+    cursor: [["claude-opus-5-5", "gpt-5-high", "composer-2.5"], "composer-2.5", "gpt-5-high"],
     opencode: [["anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5"], "anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5"],
   };
   for (const [tool, [ids, first, second]] of Object.entries(cases)) {
@@ -825,11 +823,11 @@ test("con un solo modelo el segundo revisor se queda sin él y la pareja no vale
   const models = picked("claude", ["opus"]);
   assert.equal(models["pr-reviewer"], "opus");
   assert.equal(models["pr-second-reviewer"], null);
-  assert.match(reviewPair(profiles, models).reason, /pr-second-reviewer sin modelo/);
-  const same = reviewPair(profiles, { "pr-reviewer": "opus", "pr-second-reviewer": "opus" });
+  assert.match(reviewPair(profiles, models, "claude").reason, /pr-second-reviewer sin modelo/);
+  const same = reviewPair(profiles, { "pr-reviewer": "opus", "pr-second-reviewer": "opus" }, "claude");
   assert.equal(same.distinct, false);
   assert.match(same.reason, /mismo modelo, opus/);
-  assert.equal(reviewPair(profiles, { "pr-reviewer": "opus", "pr-second-reviewer": "sonnet" }).distinct, true);
+  assert.equal(reviewPair(profiles, { "pr-reviewer": "opus", "pr-second-reviewer": "sonnet" }, "claude").distinct, true);
 });
 
 test("la propuesta del segundo revisor evita el modelo que la persona dio al primero, y avisa si quedan iguales", () => {
@@ -870,7 +868,7 @@ test("dos versiones de un modelo no son dos modelos distintos", () => {
   ];
   for (const [first, second] of same) {
     assert.equal(baseModel(first), baseModel(second), first);
-    const pair = reviewPair(profiles, { "pr-reviewer": first, "pr-second-reviewer": second });
+    const pair = reviewPair(profiles, { "pr-reviewer": first, "pr-second-reviewer": second }, "claude");
     assert.equal(pair.distinct, false, first);
     assert.match(pair.reason, /versiones del mismo modelo/);
   }
@@ -884,8 +882,20 @@ test("la propuesta no da al segundo revisor otra versión del modelo del primero
   assert.equal(only["pr-reviewer"], "composer-2.5");
   assert.equal(only["pr-second-reviewer"], null);
   const mixed = picked("cursor", ["gpt-5-high", "gpt-5", "composer-2.5"]);
-  assert.equal(mixed["pr-reviewer"], "gpt-5-high");
-  assert.equal(mixed["pr-second-reviewer"], "composer-2.5");
+  assert.equal(mixed["pr-reviewer"], "composer-2.5");
+  assert.equal(mixed["pr-second-reviewer"], "gpt-5-high");
+  const fixtureModels = picked("cursor", parseCursorModels(cursorOutput).map((m) => m.id));
+  assert.equal(fixtureModels["pr-reviewer"], "composer-2.5");
+  assert.equal(fixtureModels["pr-second-reviewer"], "grok-4.7-high");
+  const onlyClaude = picked("cursor", ["claude-opus-5-5", "claude-sonnet-5-5"]);
+  assert.equal(onlyClaude["pr-reviewer"], "claude-opus-5-5");
+  assert.equal(onlyClaude["pr-second-reviewer"], null);
+  assert.equal(reviewPair(profiles, { "pr-reviewer": "claude-opus-5-5", "pr-second-reviewer": "claude-sonnet-5-5" }, "cursor").distinct, false);
+  const composerGrok = reviewPair(profiles, { "pr-reviewer": "composer-2.5", "pr-second-reviewer": "grok-4.7-high" }, "cursor");
+  assert.equal(composerGrok.distinct, true);
+  assert.equal(composerGrok.reason, null);
+  assert.equal(reviewPair(profiles, { "pr-reviewer": "grok-4.7-high", "pr-second-reviewer": "cursor-grok-4.6-medium" }, "cursor").distinct, false);
+  assert.match(reviewPair(profiles, { "pr-reviewer": "grok-4.7-high", "pr-second-reviewer": "cursor-grok-4.6-medium" }, "cursor").reason, /misma familia/);
   const detection = { status: "ok", models: ["claude-sonnet-5-5", "claude-sonnet-5-5-thinking", "claude-opus-5-5"].map((id) => ({ id })) };
   const plan = planChoices({ profiles, tool: "claude", detection, saved: { "pr-reviewer": "claude-sonnet-5-5-thinking" }, manual: [] });
   assert.equal(plan.choices["pr-second-reviewer"], "claude-opus-5-5");
@@ -1216,7 +1226,8 @@ test("las herramientas sin skillsDir proponen el modelo del orquestador para ele
   const [d] = await exec(root, ["detect", "--target", "cursor"], allRuns);
   assert.equal(d.skills[0].where, "chat");
   assert.ok(d.skills[0].model, "hay propuesta");
-  assert.ok(d.notes.some((n) => n.includes("ese agente también lo usará")), "avisa del agente sin modelo");
+  assert.ok(d.proposal.every((p) => p.model !== null), "todos los agentes llevan modelo");
+  assert.ok(!d.notes.some((n) => n.includes("ese agente también lo usará")));
   assert.equal(d.skills[0].source, "propuesta");
   const [r] = await exec(root, ["apply"], allRuns);
   assert.equal(r.skills[0].result, "en el chat");
@@ -1249,7 +1260,7 @@ test("detect marca el modelo del orquestador como propuesta mientras la persona 
 });
 
 test("configure-models enseña el orquestador en la tabla y pregunta antes de fijarlo", () => {
-  const skill = readFileSync(new URL("../.apm/skills/configure-models/SKILL.md", import.meta.url).pathname, "utf8");
+  const skill = readFileSync(fileURLToPath(new URL("../.apm/skills/configure-models/SKILL.md", import.meta.url)), "utf8");
   assert.match(skill, /añade una última fila «orquestador»/);
   assert.match(skill, /nombre del agente o «orquestador» para cambiarlo/);
   assert.match(skill, /--set delivery-workflow=MODELO` o `=inherit`/);

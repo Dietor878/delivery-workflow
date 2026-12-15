@@ -58,7 +58,7 @@ Un modelo grande con el esfuerzo más alto es el más lento y el que más tokens
 
 #### Revisión de pull requests
 
-`pr-reviewer` y `pr-second-reviewer` necesitan modelos distintos. La propuesta les da dos cuando la herramienta los ofrece. Si la persona los deja iguales o sin modelo, las `notes` lo dicen: enséñalo. No es un error: `review-pr` pregunta antes de revisar con uno solo.
+`pr-reviewer` y `pr-second-reviewer` necesitan modelos distintos. La propuesta les da dos cuando la herramienta los ofrece. En Cursor tienen que ser de **familias** distintas (`composer`, `grok`, `claude`, `gpt`), no solo otro nivel de Claude. Si la persona los deja iguales o sin modelo, las `notes` lo dicen: enséñalo. No es un error: `review-pr` pregunta antes de revisar con uno solo.
 
 #### opencode
 

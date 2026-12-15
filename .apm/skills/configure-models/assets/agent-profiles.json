@@ -122,23 +122,32 @@
       "vendor": "Anysphere (Cursor)",
       "agentsDir": ".cursor/agents",
       "extension": "md",
+      "distinctBy": "family",
       "patterns": {
         "heavy": [
+          "^composer",
+          "^grok-.*-(high|xhigh)",
+          "^cursor-grok-.*-(high|xhigh)",
           "^claude-.*opus",
-          "^gpt-5(\\.\\d+)?-high$",
-          "^composer"
+          "^gpt-5(\\.\\d+)?-high$"
         ],
         "standard": [
+          "^composer",
+          "^grok-.*-medium",
+          "^cursor-grok-.*-medium",
           "^claude-.*sonnet",
-          "^gpt-5(\\.\\d+)?$",
-          "^composer"
+          "^gpt-5(\\.\\d+)?$"
         ],
         "light": [
-          "^claude-.*haiku",
+          "^composer",
+          "^grok-.*-low",
+          "^cursor-grok-.*-low",
           "(^|[-_.])mini($|[-_.])",
-          "^composer"
+          "^claude-.*haiku"
         ],
         "second": [
+          "^grok-.*-(high|xhigh)",
+          "^cursor-grok-",
           "^gpt-5(\\.\\d+)?-high$",
           "^gpt-5(\\.\\d+)?$",
           "^claude-.*sonnet",

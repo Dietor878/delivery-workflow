@@ -98,7 +98,7 @@ Un subagente sin modelo hereda el de la sesión, y la skill cambia el de la sesi
 
 ## Dos modelos para revisar pull requests
 
-La [revisión](REVIEW-PR.md) usa dos modelos distintos. Dos versiones de un mismo modelo, como `composer-2.5` y `composer-2.5-fast` o `gpt-5` y `gpt-5-high`, no cuentan como distintos. La propuesta da a `pr-second-reviewer` un modelo diferente del que lleva `pr-reviewer`; si la herramienta no ofrece otro que encaje, lo deja sin modelo y las notas lo dicen. Puedes asignarlo a mano. Para ver qué llevan ahora los agentes de una herramienta, sin escribir nada:
+La [revisión](REVIEW-PR.md) usa dos modelos distintos. Dos versiones de un mismo modelo, como `composer-2.5` y `composer-2.5-fast` o `gpt-5` y `gpt-5-high`, no cuentan como distintos. En **Cursor**, «distinto» es por **familia** (`composer`, `grok` —incluido `cursor-grok`—, `claude`, `gpt`): `opus` y `sonnet` no bastan para la doble revisión. La propuesta da a `pr-second-reviewer` un modelo diferente del que lleva `pr-reviewer`; si la herramienta no ofrece otro que encaje, lo deja sin modelo y las notas lo dicen. Puedes asignarlo a mano. Para ver qué llevan ahora los agentes de una herramienta, sin escribir nada:
 
 ```bash
 node .agents/skills/configure-models/scripts/configure-models.mjs review-models --target codex
@@ -134,7 +134,7 @@ Cada comando externo tiene un límite de 10 s, salvo `opencode models`, con 30 s
 **Cursor** (verificado con `cursor-agent` 2026.11.11, plan Plus)
 - Lista de modelos: `cursor-agent --list-models` y, si falla, `cursor-agent models`. No se ejecuta `agent`, por ser un nombre demasiado genérico. Sin la CLI no hay lista: se facilita con `--models id1,id2,...` (por ejemplo, la que conoce la sesión de Cursor para subagentes) y la propuesta por nivel funciona igual, o el modelo se indica manualmente con `--set`.
 - El nombre exacto que figura en la lista es válido en el frontmatter (`grok-4.7-medium` se ejecutó con ese modelo). Un nombre desconocido **no genera error**: el agente usa el modelo del chat y solo se deja una nota en el resultado.
-- La lista incluye modelos que el plan no permite (`grok-4.7-low` y `grok-4.7-high` fallaron como subagente). Los patrones son por familia (`claude-*`, `gpt-5*`, `composer`), sin versiones fijas; si uno falla, se cambia con `--set`. Un administrador Enterprise puede restringir más modelos.
+- La lista incluye modelos que el plan no permite (`grok-4.7-low` y `grok-4.7-high` fallaron como subagente). La propuesta prioriza modelos de Cursor (`composer`, `grok-*`, `cursor-grok-*`) y deja `claude-*` y `gpt-5*` como reserva; los patrones van por familia y sin versiones fijas. Si uno falla, se cambia con `--set`. Un administrador Enterprise puede restringir más modelos.
 - Un `cursor-agent` de 2025 interpreta `models` como una instrucción al agente. Por ello se ejecuta después de `--list-models`, en una carpeta temporal vacía, con un límite de 10 s, y solo se acepta una salida que empiece por «Available models».
 - Hay informes de que el IDE ignora `model` en determinados casos. Solo se verificó la CLI; en el IDE conviene comprobar qué modelo usó el subagente.
 - Para comprobar un agente: `cursor-agent -p --trust --output-format stream-json "Usa el subagente X"` y revisar `model` en la llamada `taskToolCall`.
