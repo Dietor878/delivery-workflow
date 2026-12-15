@@ -158,7 +158,8 @@ const KNOWN = {
   ".apm/skills/setup-discord-notifications/assets/discord-pr-notifications/state.mjs": ["Artifact"],
 };
 // La telemetría de Phoenix lee los lanzamientos de subagentes del orquestador (`Agent`, `Task`).
-const KNOWN_DIRS = { ".apm/skills/setup-phoenix/": ["Agent", "Task"] };
+// El plugin de opencode y la copia de las reglas de setup-rules-guard traducen y evalúan las llamadas `Task` y `Agent` (R7).
+const KNOWN_DIRS = { ".apm/skills/setup-phoenix/": ["Agent", "Task"], ".apm/skills/setup-rules-guard/": ["Agent", "Task"] };
 
 const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));

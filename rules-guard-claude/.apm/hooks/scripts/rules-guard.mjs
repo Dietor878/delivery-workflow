@@ -48,7 +48,10 @@ export async function evaluate(input, files = RULE_FILES, onError = (message) =>
 async function main() {
   let text = "";
   for await (const chunk of process.stdin) text += chunk;
-  const reason = await evaluate(JSON.parse(text));
+  const payload = JSON.parse(text);
+  // Dentro de Cursor responde su propio hook: este, importado de `.claude/settings.json`, calla.
+  if ((typeof payload?.cursor_version === "string" && payload.cursor_version) || process.env.CURSOR_VERSION) return;
+  const reason = await evaluate(payload);
   if (reason) {
     process.stdout.write(
       `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } })}\n`,

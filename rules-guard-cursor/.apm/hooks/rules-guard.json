@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "command": "node ./scripts/rules-guard-cursor.mjs",
+        "matcher": "Shell",
+        "timeout": 10
+      }
+    ]
+  }
+}

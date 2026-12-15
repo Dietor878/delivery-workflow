@@ -46,7 +46,27 @@ Si la persona ya tiene un comando propio con el nombre de una skill, `apm instal
 
 ## Hook de reglas
 
-`rules-guard-claude/` es otro paquete APM aparte, con `targets: [claude]`, y el `apm.yml` de la raíz lo declara como `./rules-guard-claude`, igual que `./opencode-commands` en [Comandos de las skills](#comandos-de-las-skills). Lleva el hook en `.apm/hooks/rules-guard.json` y una sola copia del script en `.apm/hooks/scripts/`, con una regla por fichero en `rules/`. Para añadir una regla, crea su fichero, añádelo a `RULE_FILES` en `rules-guard.mjs` y súmale sus casos a `tests/rules-guard.test.mjs`. Las reglas y su alcance están en [RULES-GUARD.md](RULES-GUARD.md).
+El hook va en un paquete APM aparte por herramienta: `rules-guard-claude/`, `rules-guard-cursor/` y `rules-guard-codex/`, cada uno con `targets` igual a su única herramienta. El `apm.yml` de la raíz los declara en `dependencies.apm` con la ruta relativa (`./rules-guard-claude`, `./rules-guard-cursor`, `./rules-guard-codex`), igual que `./opencode-commands` en [Comandos de las skills](#comandos-de-las-skills), y `tests/no-cycle-guard.test.mjs` comprueba esa lista. Cada subpaquete lleva su hook en `.apm/hooks/rules-guard.json`, con la forma de su herramienta, y sus scripts en `.apm/hooks/scripts/`. opencode no tiene subpaquete: APM no despliega hooks ni plugins allí, así que la skill `setup-rules-guard` lleva el plugin en `assets/opencode-plugin/index.ts` y lo instala a petición de la persona.
+
+La fuente del script y las reglas es `rules-guard-claude/.apm/hooks/scripts/` (`rules-guard.mjs`, `lib/` y `rules/`, una regla por fichero). APM solo despliega la carpeta `scripts/` que va junto al fichero de hooks de cada subpaquete, así que `rules-guard-cursor/.apm/hooks/scripts/`, `rules-guard-codex/.apm/hooks/scripts/` y `.apm/skills/setup-rules-guard/assets/rules-guard/` llevan una copia. Las copias no se editan a mano: al cambiar la fuente, regenéralas desde la raíz del repositorio y sube el resultado:
+
+```bash
+node .github/scripts/sync-rules-guard.mjs
+```
+
+`node .github/scripts/sync-rules-guard.mjs --check` no escribe nada: sale con 1 y lista cada copia ausente, desfasada o sobrante. `tests/rules-guard-sync.test.mjs` compara cada copia con la fuente, la de la skill incluida, y falla si alguna difiere. El adaptador de cada herramienta (`rules-guard-cursor.mjs`, `rules-guard-codex.mjs` y el plugin de opencode) es propio de su carpeta y no se copia.
+
+Para añadir una regla, crea su fichero en `rules/` de la fuente, añádelo a `RULE_FILES` en `rules-guard.mjs`, súmale sus casos a `tests/rules-guard.test.mjs` y regenera las copias. Si la regla necesita una herramienta o un campo que un adaptador no traduce, cambia el adaptador y su test.
+
+Para añadir una herramienta:
+
+1. Crea `rules-guard-<herramienta>/` con su `apm.yml` (`targets` con esa sola herramienta) y `.apm/hooks/rules-guard.json` con el evento, el filtro de herramientas y el comando en la forma que documenta esa herramienta.
+2. Escribe el adaptador en `.apm/hooks/scripts/rules-guard-<herramienta>.mjs`: traduce la entrada a la llamada con la forma de Claude Code (`tool_name`, `tool_input`, `agent_type`, `cwd`), llama a `evaluate` de `rules-guard.mjs` y escribe la respuesta de la herramienta. Lee solo los campos que la herramienta documenta y deja pasar la llamada ante un error propio.
+3. Suma la carpeta `scripts/` a `COPIES` en `sync-rules-guard.mjs` y a la lista de `tests/rules-guard-sync.test.mjs`, y regenera las copias.
+4. Declara `./rules-guard-<herramienta>` en `dependencies.apm` de la raíz y en `tests/no-cycle-guard.test.mjs`.
+5. Añade `tests/rules-guard-<herramienta>.test.mjs` con la traducción y la respuesta del adaptador, y la columna de la herramienta en [Por herramienta](RULES-GUARD.md#por-herramienta), con la causa de cada regla que no comprueba.
+
+Si la herramienta no recibe hooks de APM, como opencode, el adaptador va en una skill con `detect`, `apply` y `reset`, como `setup-rules-guard`. Las reglas y su alcance están en [RULES-GUARD.md](RULES-GUARD.md).
 
 ## Probar el paquete
 
