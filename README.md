@@ -59,6 +59,7 @@ Tras instalar, mejora el resultado:
 | Coste de contexto | [docs/CONTEXT-COST.md](docs/CONTEXT-COST.md) |
 | `/setup-phoenix`, `/start-phoenix`, `/stop-phoenix`, `/report-feedback` | [docs/PHOENIX.md](docs/PHOENIX.md) |
 | Avisos de PR en Discord | [docs/DISCORD-PR-NOTIFICATIONS.md](docs/DISCORD-PR-NOTIFICATIONS.md) |
+| Hook de reglas en Claude Code (sin force push, sin `.env`, sin merge por el modelo) | [docs/RULES-GUARD.md](docs/RULES-GUARD.md) |
 
 En opencode 2.x, reinicia opencode después de `apm install` o de `/setup-docs-rag` para que cargue los MCP nuevos.
 

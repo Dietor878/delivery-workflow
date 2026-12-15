@@ -161,6 +161,10 @@ _Evitar_: aviso, nota
 La pieza que reconoce el momento y llama a quien toca. Lanza los scripts de las skills de git y forge, sin subagentes. No escribe código ni la spec, salvo la spec corta del ciclo lite.
 _Evitar_: agente principal, coordinador
 
+**Hook de reglas**:
+El hook `PreToolUse` de Claude Code que rechaza la llamada que rompe una regla del flujo (force push, `git add -A`, merge, lectura del `.env`…) y dice qué hacer en su lugar. No guarda estado ni corta la sesión.
+_Evitar_: guardia, cycle-guard
+
 **Trozo**:
 Un conjunto pequeño de ficheros nombrados que se guarda en un solo commit.
 _Evitar_: cambio, parte, chunk

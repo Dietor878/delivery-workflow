@@ -36,7 +36,7 @@ const AUSENTES = [
 
 test("el_manifiesto_no_declara_paquetes_de_guardia", () => {
   const manifest = read("apm.yml");
-  assert.deepEqual(apmDependencies(manifest), ["./opencode-commands"]);
+  assert.deepEqual(apmDependencies(manifest), ["./opencode-commands", "./rules-guard-claude"]);
   assert.match(manifest, /^ {2}mcp:\r?\n {4}- name: eur-lex$/m);
   assert.doesNotMatch(manifest, /cycle-guard/i);
   assert.doesNotMatch(manifest, /^hooks:/m);

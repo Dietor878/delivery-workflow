@@ -44,6 +44,10 @@ node .github/scripts/generate-skill-commands.mjs
 
 Si la persona ya tiene un comando propio con el nombre de una skill, `apm install` lo conserva y avisa; con `--force` lo sobrescribe. APM regenera los comandos que instaló: una edición a mano se pierde.
 
+## Hook de reglas
+
+`rules-guard-claude/` es otro paquete APM aparte, con `targets: [claude]`, y el `apm.yml` de la raíz lo declara como `./rules-guard-claude`, igual que `./opencode-commands` en [Comandos de las skills](#comandos-de-las-skills). Lleva el hook en `.apm/hooks/rules-guard.json` y una sola copia del script en `.apm/hooks/scripts/`, con una regla por fichero en `rules/`. Para añadir una regla, crea su fichero, añádelo a `RULE_FILES` en `rules-guard.mjs` y súmale sus casos a `tests/rules-guard.test.mjs`. Las reglas y su alcance están en [RULES-GUARD.md](RULES-GUARD.md).
+
 ## Probar el paquete
 
 Una prueba de unos veinte minutos en un repositorio desechable, para comprobar el paquete en tu herramienta antes de usarlo en un proyecto de verdad. Está pensada sobre todo para opencode, Cursor y Codex, que no se han probado de punta a punta.
