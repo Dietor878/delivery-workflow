@@ -50,12 +50,29 @@ export function baseModel(id) {
   return id?.replace(/\[.*\]$/, "").replace(/(-(low|medium|high|xhigh|max|fast|thinking|\d{8}))+$/, "") ?? null;
 }
 
+// Familia del modelo en Cursor (composer, grok, claude, gpt): distintas para la doble revisión.
+export function modelFamily(id) {
+  if (!id) return null;
+  const base = baseModel(id);
+  if (/^composer/i.test(base)) return "composer";
+  if (/^(cursor-)?grok/i.test(base)) return "grok";
+  if (/^claude|^opus$|^sonnet$|^haiku$/i.test(base)) return "claude";
+  if (/^gpt/i.test(base)) return "gpt";
+  return base;
+}
+
+// Clave para excluir candidatos y comprobar la pareja de revisores: familia en Cursor, base en el resto.
+export function distinctnessKey(profiles, tool, id) {
+  if (profiles.tools?.[tool]?.distinctBy === "family") return modelFamily(id);
+  return baseModel(id);
+}
+
 // Primera coincidencia gana. Los modelos se prueban en el orden de la lista del nivel, sin los de exclude ni
 // sus otras versiones.
 export function resolveModel(profiles, tool, tier, models, exclude = []) {
   const patterns = profiles.tools?.[tool]?.patterns?.[tier] ?? [];
-  const excluded = new Set(exclude.filter(Boolean).map(baseModel));
-  const ids = models.map((m) => (typeof m === "string" ? m : m.id)).filter((id) => !excluded.has(baseModel(id)));
+  const excluded = new Set(exclude.filter(Boolean).map((id) => distinctnessKey(profiles, tool, id)));
+  const ids = models.map((m) => (typeof m === "string" ? m : m.id)).filter((id) => !excluded.has(distinctnessKey(profiles, tool, id)));
   for (const source of patterns) {
     const found = ids.find((id) => new RegExp(source).test(id));
     if (found) return found;
@@ -83,7 +100,9 @@ export function proposeAll(profiles, tool, models) {
 }
 
 // La pareja de agentes que revisan: vale como revisión doble si los dos llevan un modelo y es distinto.
-export function reviewPair(profiles, choices) {
+export function reviewPair(profiles, choices, tool) {
+  const familyDistinct = profiles.tools?.[tool]?.distinctBy === "family";
+  const key = (model) => distinctnessKey(profiles, tool, model);
   return Object.entries(profiles.agents)
     .filter(([, profile]) => profile.differsFrom)
     .map(([agent, { differsFrom }]) => {
@@ -91,11 +110,13 @@ export function reviewPair(profiles, choices) {
       const models = agents.map((name) => choices[name] ?? null);
       const reason = models.includes(null)
         ? `${agents.filter((_, i) => models[i] === null).join(" y ")} sin modelo`
-        : baseModel(models[0]) !== baseModel(models[1])
+        : key(models[0]) !== key(models[1])
           ? null
           : models[0] === models[1]
             ? `${agents.join(" y ")} usan el mismo modelo, ${models[0]}`
-            : `${agents.join(" y ")} usan versiones del mismo modelo, ${models.join(" y ")}`;
+            : familyDistinct
+              ? `${agents.join(" y ")} usan modelos de la misma familia (${key(models[0])}), ${models.join(" y ")}`
+              : `${agents.join(" y ")} usan versiones del mismo modelo, ${models.join(" y ")}`;
       return { agents, models, distinct: reason === null, reason };
     })[0] ?? null;
 }
@@ -694,13 +715,20 @@ export function planChoices({ profiles, tool, detection, saved: stored, manual =
   const proposal = Object.fromEntries(proposeAll(profiles, tool, pool).map((p) => [p.agent, p.model]));
   const choices = {};
   const source = {};
+  // Los agentes cuyo modelo guardado espera la base de su proveedor: se conserva guardado para cuando se declare.
+  const held = [];
   for (const agent of Object.keys(profiles.agents)) {
     if (saved && agent in saved) {
       const keep = saved[agent];
       if (keep !== null && blocked(keep)) {
         choices[agent] = proposal[agent];
         source[agent] = "reemplazado";
-        notes.push(`«${keep}» (${agent}) está guardado, pero su proveedor no tiene base de transferencia declarada: se usa ${proposal[agent] ?? "el del chat"}.`);
+        if (basisOf(keep)) {
+          notes.push(`«${keep}» (${agent}) está guardado, pero su proveedor no tiene base de transferencia declarada: se usa ${proposal[agent] ?? "el del chat"}.`);
+        } else {
+          held.push(agent);
+          notes.push(`«${keep}» (${agent}) se conserva guardado hasta declarar la base de transferencia de su proveedor: mientras, se usa ${proposal[agent] ?? "el del chat"}.`);
+        }
       } else if (keep !== null && known && !ids.has(keep) && manual.includes(agent)) {
         choices[agent] = keep;
         source[agent] = "guardado";
@@ -738,7 +766,7 @@ export function planChoices({ profiles, tool, detection, saved: stored, manual =
   }
   // La propuesta de quien tiene que diferir se calcula contra lo elegido, que puede no ser lo propuesto.
   for (const [agent, { tier, differsFrom }] of Object.entries(profiles.agents)) {
-    if (!differsFrom || !["propuesta", "reemplazado"].includes(source[agent]) || baseModel(choices[agent]) !== baseModel(choices[differsFrom])) continue;
+    if (!differsFrom || !["propuesta", "reemplazado"].includes(source[agent]) || distinctnessKey(profiles, tool, choices[agent]) !== distinctnessKey(profiles, tool, choices[differsFrom])) continue;
     choices[agent] = resolveModel(profiles, tool, tier, pool, [choices[differsFrom]]);
   }
   // Los proveedores que se quedan sin modelo: el de la propuesta y los de lo guardado.
@@ -753,7 +781,7 @@ export function planChoices({ profiles, tool, detection, saved: stored, manual =
     if (!record) notes.push(`Falta la base de transferencia de «${who}» (RGPD cap. V): no se aplica ningún modelo suyo hasta declararla con --basis y --source.`);
     else if (record.basis === "ninguna") notes.push(`«${who}» está declarado sin base de transferencia: no se aplica ningún modelo suyo.`);
   }
-  const pair = reviewPair(profiles, choices);
+  const pair = reviewPair(profiles, choices, tool);
   if (pair && !pair.distinct) {
     notes.push(`La revisión de pull requests usa dos modelos distintos y ahora no puede: ${pair.reason}.`);
   }
@@ -786,7 +814,7 @@ export function planChoices({ profiles, tool, detection, saved: stored, manual =
         : "El orquestador sigue con el modelo del chat: algún agente no lleva modelo y heredaría el del orquestador.",
     );
   }
-  return { choices, source, notes, awaiting, efforts, skills };
+  return { choices, source, notes, awaiting, held, efforts, skills };
 }
 
 // El modelo propuesto para el orquestador (la skill delivery-workflow). La persona lo ve en la tabla y decide con
@@ -1017,7 +1045,7 @@ async function applyOne({ profiles, root, tool, state, opts, runner }) {
     if (!who) throw new ConfigureModelsError("--basis pide saber de qué proveedor: añade --provider nombre.", 2);
     records[who] = { basis: opts.basis, ...(opts.source ? { source: opts.source } : {}), date: new Date().toISOString().slice(0, 10) };
   }
-  const { choices, source, notes, awaiting, efforts, skills } = planChoices({ profiles, tool, detection, saved, manual: wasManual, overrides: opts.set, provider, transfers: records, savedSkills: state.tools[tool]?.skills ?? {} });
+  const { choices, source, notes, awaiting, held, efforts, skills } = planChoices({ profiles, tool, detection, saved, manual: wasManual, overrides: opts.set, provider, transfers: records, savedSkills: state.tools[tool]?.skills ?? {} });
   // La elección de la persona sobre el orquestador se guarda; la propuesta, no.
   const chosenSkills = Object.fromEntries(Object.entries(skills).filter(([, s]) => s.source !== "propuesta").map(([skill, s]) => [skill, s.chosen]));
   const stripped = agentsWithSkills({ profiles, root, tool });
@@ -1025,7 +1053,9 @@ async function applyOne({ profiles, root, tool, state, opts, runner }) {
   const skillFiles = applyToSkills({ profiles, root, tool, skills });
   if (stripped.length) notes.push(`Se ha quitado «skills:» de ${stripped.length} agentes de ${profiles.tools[tool].name}: cada uno carga sus skills al usarlas.`);
   // Sin modelo propuesto no se guarda nada: «no había qué proponer» no es «elegí heredar» (eso es --set x=inherit).
-  const keep = Object.keys(choices).filter((a) => choices[a] !== null || !["propuesta", "reemplazado"].includes(source[a]));
+  // Lo guardado que espera la base de su proveedor sí se guarda, tal como estaba.
+  const keep = Object.keys(choices).filter((a) => held.includes(a) || choices[a] !== null || !["propuesta", "reemplazado"].includes(source[a]));
+  const kept = (a) => (held.includes(a) ? saved[a] : choices[a]);
   // En opencode aplicar hace algo aunque no haya modelos (quita «skills:»): se anota, sin elecciones, para que
   // check-status no diga «sin configurar» y el proveedor elegido no se pierda.
   const applied = profiles.tools[tool].stripSkills && files.some((f) => f.result !== "ausente");
@@ -1033,8 +1063,8 @@ async function applyOne({ profiles, root, tool, state, opts, runner }) {
   if (keep.length === 0 && !applied && awaiting.length === 0) delete state.tools[tool];
   else {
     state.tools[tool] = {
-      agents: Object.fromEntries(keep.map((a) => [a, choices[a]])),
-      manual: keep.filter((a) => choices[a] !== null && (source[a] === "manual" || (source[a] === "guardado" && wasManual.includes(a)))),
+      agents: Object.fromEntries(keep.map((a) => [a, kept(a)])),
+      manual: keep.filter((a) => kept(a) !== null && (source[a] === "manual" || ((source[a] === "guardado" || held.includes(a)) && wasManual.includes(a)))),
       // Si esta vez no se pudo detectar, se conserva el proveedor elegido antes.
       ...(detection.provider ?? state.tools[tool]?.provider ? { provider: detection.provider ?? state.tools[tool].provider } : {}),
       ...(Object.keys(chosenSkills).length ? { skills: chosenSkills } : {}),
@@ -1091,7 +1121,7 @@ export function reviewModels({ profiles, root, tool }) {
     else models[agent] = getModel(readFileSync(file, "utf8"), profiles.tools[tool].extension);
   }
   if (missing.length) return { tool, models, distinct: false, missing, reason: `faltan ${missing.join(", ")}: ejecuta apm install` };
-  const { distinct, reason } = reviewPair(profiles, models);
+  const { distinct, reason } = reviewPair(profiles, models, tool);
   return { tool, models, distinct, missing, reason };
 }
 
@@ -1156,11 +1186,17 @@ export function statusLine({ profiles, root, tool: activeOnly, env = process.env
     }
     any = true;
     const names = Object.keys(profiles.agents);
+    // Un modelo guardado cuyo proveedor espera su base no se escribe en el agente: sin modelo, el agente está al día.
+    const expected = (agent) => {
+      const model = saved[agent] ?? null;
+      const who = model ? providerFor(profiles, tool, model) : null;
+      return who && !state.transfers?.[tool]?.[who] ? null : model;
+    };
     let match = 0;
     for (const agent of names) {
       const file = agentPath(profiles, root, tool, agent);
       try {
-        if ((getModel(readFileSync(file, "utf8"), profiles.tools[tool].extension) ?? null) === (saved[agent] ?? null)) match++;
+        if ((getModel(readFileSync(file, "utf8"), profiles.tools[tool].extension) ?? null) === expected(agent)) match++;
       } catch {
         /* archivo ausente o ilegible: no coincide */
       }

@@ -78,7 +78,8 @@ La lista de países con decisión no se copia aquí: la mantiene la Comisión y 
 - La base se declara por proveedor, con `apply --basis BASE --source URL` (en opencode, con `--provider`). Las bases son `eee`, `adecuacion`, `clausulas` y `ninguna`: salen de los artículos de arriba y están en `transfers.bases` de [agent-profiles.json](../.apm/skills/configure-models/assets/agent-profiles.json), la única fuente. `--source` es la URL del documento del proveedor que dice dónde procesa los datos: su contrato de tratamiento, su política o su lista de subencargados.
 - Se guarda con la fecha en `.git/delivery-workflow-models.json`, junto al proveedor. Si alguien pregunta «¿por qué usáis este modelo?», se enseña la ley, la fuente del proveedor y la fecha. `reset` quita los modelos y conserva las bases.
 - `detect` devuelve `transfer`: el proveedor, su base (o `null`) y las bases posibles. Sin base, `notes` dice «Falta la base de transferencia», `check-status` lo lista y el script no aplica ningún modelo de ese proveedor: los agentes heredan el del chat hasta que se declare.
-- Con `ninguna`, el script no propone ni aplica ningún modelo de ese proveedor, y `--set` con uno de ellos falla. La skill propone otro proveedor y decide la persona.
+- Los modelos guardados de un proveedor sin base se conservan en el fichero, también los escritos a mano, y `apply --basis` los aplica. Mientras tanto, `check-status` da esos agentes por al día y pide declarar la base.
+- Con `ninguna`, el script no propone ni aplica ningún modelo de ese proveedor, y `--set` con uno de ellos falla. Lo guardado de ese proveedor se sustituye. La skill propone otro proveedor y decide la persona.
 
 Cuando el proveedor es nuevo o cambia, la skill busca ella misma dónde procesa los datos, lo cruza con la regla leída en EUR-Lex y propone la base con su fuente. La persona solo confirma. Si la skill no encuentra la fuente, no declara base y no se aplican modelos de ese proveedor.
 
@@ -98,7 +99,7 @@ Un subagente sin modelo hereda el de la sesión, y la skill cambia el de la sesi
 
 ## Dos modelos para revisar pull requests
 
-La [revisión](REVIEW-PR.md) usa dos modelos distintos. Dos versiones de un mismo modelo, como `composer-2.5` y `composer-2.5-fast` o `gpt-5` y `gpt-5-high`, no cuentan como distintos. La propuesta da a `pr-second-reviewer` un modelo diferente del que lleva `pr-reviewer`; si la herramienta no ofrece otro que encaje, lo deja sin modelo y las notas lo dicen. Puedes asignarlo a mano. Para ver qué llevan ahora los agentes de una herramienta, sin escribir nada:
+La [revisión](REVIEW-PR.md) usa dos modelos distintos. Dos versiones de un mismo modelo, como `composer-2.5` y `composer-2.5-fast` o `gpt-5` y `gpt-5-high`, no cuentan como distintos. En **Cursor**, «distinto» es por **familia** (`composer`, `grok` —incluido `cursor-grok`—, `claude`, `gpt`): `opus` y `sonnet` no bastan para la doble revisión. La propuesta da a `pr-second-reviewer` un modelo diferente del que lleva `pr-reviewer`; si la herramienta no ofrece otro que encaje, lo deja sin modelo y las notas lo dicen. Puedes asignarlo a mano. Para ver qué llevan ahora los agentes de una herramienta, sin escribir nada:
 
 ```bash
 node .agents/skills/configure-models/scripts/configure-models.mjs review-models --target codex
@@ -134,7 +135,7 @@ Cada comando externo tiene un límite de 10 s, salvo `opencode models`, con 30 s
 **Cursor** (verificado con `cursor-agent` 2026.11.11, plan Plus)
 - Lista de modelos: `cursor-agent --list-models` y, si falla, `cursor-agent models`. No se ejecuta `agent`, por ser un nombre demasiado genérico. Sin la CLI no hay lista: se facilita con `--models id1,id2,...` (por ejemplo, la que conoce la sesión de Cursor para subagentes) y la propuesta por nivel funciona igual, o el modelo se indica manualmente con `--set`.
 - El nombre exacto que figura en la lista es válido en el frontmatter (`grok-4.7-medium` se ejecutó con ese modelo). Un nombre desconocido **no genera error**: el agente usa el modelo del chat y solo se deja una nota en el resultado.
-- La lista incluye modelos que el plan no permite (`grok-4.7-low` y `grok-4.7-high` fallaron como subagente). Los patrones son por familia (`claude-*`, `gpt-5*`, `composer`), sin versiones fijas; si uno falla, se cambia con `--set`. Un administrador Enterprise puede restringir más modelos.
+- La lista incluye modelos que el plan no permite (`grok-4.7-low` y `grok-4.7-high` fallaron como subagente). La propuesta prioriza `grok-*` y `cursor-grok-*` por esfuerzo (high/medium/low); `composer` queda al final de cada nivel, como reserva nativa. `claude-*` y `gpt-5*` van antes que composer en pesado y estándar. Los patrones van por familia y sin versiones fijas. Si uno falla, se cambia con `--set`. Un administrador Enterprise puede restringir más modelos.
 - Un `cursor-agent` de 2025 interpreta `models` como una instrucción al agente. Por ello se ejecuta después de `--list-models`, en una carpeta temporal vacía, con un límite de 10 s, y solo se acepta una salida que empiece por «Available models».
 - Hay informes de que el IDE ignora `model` en determinados casos. Solo se verificó la CLI; en el IDE conviene comprobar qué modelo usó el subagente.
 - Para comprobar un agente: `cursor-agent -p --trust --output-format stream-json "Usa el subagente X"` y revisar `model` en la llamada `taskToolCall`.

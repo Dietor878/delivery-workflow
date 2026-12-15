@@ -122,28 +122,37 @@
       "vendor": "Anysphere (Cursor)",
       "agentsDir": ".cursor/agents",
       "extension": "md",
+      "distinctBy": "family",
       "patterns": {
         "heavy": [
+          "^grok-.*-(high|xhigh)",
+          "^cursor-grok-.*-(high|xhigh)",
           "^claude-.*opus",
           "^gpt-5(\\.\\d+)?-high$",
           "^composer"
         ],
         "standard": [
+          "^grok-.*-medium",
+          "^cursor-grok-.*-medium",
           "^claude-.*sonnet",
           "^gpt-5(\\.\\d+)?$",
           "^composer"
         ],
         "light": [
-          "^claude-.*haiku",
+          "^grok-.*-low",
+          "^cursor-grok-.*-low",
           "(^|[-_.])mini($|[-_.])",
-          "^composer"
+          "^composer",
+          "^claude-.*haiku"
         ],
         "second": [
+          "^composer",
           "^gpt-5(\\.\\d+)?-high$",
           "^gpt-5(\\.\\d+)?$",
           "^claude-.*sonnet",
           "^claude-.*opus",
-          "^composer"
+          "^grok-.*-(high|xhigh)",
+          "^cursor-grok-"
         ]
       },
       "noEffort": "Cursor fija el esfuerzo en el nombre del modelo, no en un campo del agente: elígelo con --set."

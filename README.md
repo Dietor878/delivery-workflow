@@ -57,7 +57,7 @@ Tras instalar, mejora el resultado:
 | `/setup-constitution` | [docs/PROJECT-CONSTITUTION.md](docs/PROJECT-CONSTITUTION.md) |
 | `/setup-compliance` | [docs/COMPLIANCE.md](docs/COMPLIANCE.md) |
 | Coste de contexto | [docs/CONTEXT-COST.md](docs/CONTEXT-COST.md) |
-| `/setup-langfuse`, `/report-feedback` | [docs/LANGFUSE.md](docs/LANGFUSE.md) |
+| `/setup-phoenix`, `/start-phoenix`, `/stop-phoenix`, `/report-feedback` | [docs/PHOENIX.md](docs/PHOENIX.md) |
 | Avisos de PR en Discord | [docs/DISCORD-PR-NOTIFICATIONS.md](docs/DISCORD-PR-NOTIFICATIONS.md) |
 | Hook de reglas en Claude Code (sin force push, sin `.env`, sin merge por el modelo) | [docs/RULES-GUARD.md](docs/RULES-GUARD.md) |
 

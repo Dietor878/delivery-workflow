@@ -23,7 +23,7 @@ Momento en que el orquestador crea de una vez las issues de un plan y prepara en
 _Evitar_: batch, épica
 
 **Sesión**:
-Un chat del orquestador. Lleva una sola issue: la siguiente va en otro chat. El chat de un lote crea varias issues, pero no ejecuta ningún ciclo. Langfuse agrupa en una traza todo lo que pasa en una sesión.
+Un chat del orquestador. Lleva una sola issue: la siguiente va en otro chat. El chat de un lote crea varias issues, pero no ejecuta ningún ciclo. Phoenix agrupa en una traza todo lo que pasa en una sesión.
 _Evitar_: conversación (para el chat del orquestador)
 
 **Guardar un trozo**:
