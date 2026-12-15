@@ -31,8 +31,9 @@ export const TOOLS = {
 };
 
 // opencode no tiene sandbox de sistema: solo permisos. Formato V2 (`permissions`).
-// Gana la última regla que coincide: orden dentro del preset (ask → allow del flujo → ask en acciones sensibles);
-// las reglas de la persona van detrás del bloque del preset y pueden contradecirlo.
+// Gana la última regla que coincide: orden dentro del preset (ask → allow del flujo → allow de comandos que el flujo
+// escribe → ask en acciones sensibles → ask de git -C); las reglas de la persona van detrás del bloque del preset y
+// pueden contradecirlo.
 export const OPENCODE_RULES = [
   { action: "shell", resource: "*", effect: "ask" },
   { action: "shell", resource: "git status *", effect: "allow" },
@@ -51,11 +52,33 @@ export const OPENCODE_RULES = [
   { action: "shell", resource: "git show *", effect: "allow" },
   { action: "shell", resource: "gh *", effect: "allow" },
   { action: "shell", resource: "npm *", effect: "allow" },
+  { action: "shell", resource: "git show-ref *", effect: "allow" },
+  { action: "shell", resource: "git symbolic-ref *", effect: "allow" },
+  { action: "shell", resource: "git cat-file *", effect: "allow" },
+  { action: "shell", resource: "git remote", effect: "allow" },
+  { action: "shell", resource: "git remote *", effect: "allow" },
+  { action: "shell", resource: "git read-tree *", effect: "allow" },
+  { action: "shell", resource: "git switch *", effect: "allow" },
+  { action: "shell", resource: "git worktree *", effect: "allow" },
+  { action: "shell", resource: "git -C *", effect: "allow" },
+  { action: "shell", resource: "mktemp *", effect: "allow" },
+  { action: "shell", resource: "apm install", effect: "allow" },
+  { action: "shell", resource: "apm install *", effect: "allow" },
+  { action: "shell", resource: "apm approve", effect: "allow" },
+  { action: "shell", resource: "apm approve *", effect: "allow" },
+  { action: "shell", resource: "opencode models", effect: "allow" },
+  { action: "shell", resource: "opencode models *", effect: "allow" },
   { action: "shell", resource: "rm *", effect: "ask" },
   { action: "shell", resource: "git push *", effect: "ask" },
   { action: "shell", resource: "git push", effect: "ask" },
   { action: "shell", resource: "git reset --hard *", effect: "ask" },
   { action: "shell", resource: "git clean *", effect: "ask" },
+  { action: "shell", resource: "git -C * push", effect: "ask" },
+  { action: "shell", resource: "git -C * push *", effect: "ask" },
+  { action: "shell", resource: "git -C * reset --hard", effect: "ask" },
+  { action: "shell", resource: "git -C * reset --hard *", effect: "ask" },
+  { action: "shell", resource: "git -C * clean", effect: "ask" },
+  { action: "shell", resource: "git -C * clean *", effect: "ask" },
 ];
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -105,13 +128,14 @@ export function mergeClaude(existing, wanted) {
   return { data, notes };
 }
 
-// opencode: las reglas del preset que falten van delante del array; las de la persona siguen detrás.
+// opencode: el bloque del preset va delante, en el orden de OPENCODE_RULES; las reglas de la persona siguen detrás.
+// Una regla de la persona igual a una del preset se quita de su sitio y queda una sola copia, en la posición del preset.
 export function mergeOpencode(existing) {
   const current = existing.permissions;
   if (current !== undefined && !Array.isArray(current)) throw new SetupSandboxError("«permissions» de opencode.json no es una lista: no se toca.", 3);
   const list = current ?? [];
-  const missing = OPENCODE_RULES.filter((rule) => !list.some((x) => sameJson(x, rule)));
-  return { data: { ...existing, permissions: [...missing, ...list] }, notes: [] };
+  const rest = list.filter((x) => !OPENCODE_RULES.some((rule) => sameJson(x, rule)));
+  return { data: { ...existing, permissions: [...OPENCODE_RULES, ...rest] }, notes: [] };
 }
 
 export function lineDiff(before, after, label) {

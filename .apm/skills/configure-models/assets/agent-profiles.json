@@ -153,6 +153,11 @@
       "vendor": "Anthropic",
       "agentsDir": ".claude/agents",
       "extension": "md",
+      "disallowedTools": {
+        "why": "Candidatas: herramientas integradas que los agentes del ciclo no usan. Claude Code carga el esquema de cada una en cada llamada del subagente; bloquearlas ahorra unos 16.000 tokens por llamada. apply quita las que nombra el cuerpo del agente o una skill que precarga. NotebookEdit no está: un proyecto con notebooks puede necesitarla. Solo en Claude Code: opencode envía al proveedor los campos del frontmatter que no conoce.",
+        "agents": ["concept-developer", "code-developer", "code-tester", "concept-tester"],
+        "tools": ["Task", "Agent", "Artifact", "ArtifactComments", "ArtifactData", "CronCreate", "CronDelete", "CronList", "DesignSync", "EnterWorktree", "ExitWorktree", "ListAgents", "Monitor", "PushNotification", "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "SendMessage", "TaskStop", "Workflow", "EnterPlanMode", "ExitPlanMode"]
+      },
       "aliases": [
         "opus",
         "sonnet",

@@ -403,7 +403,7 @@ export function readParts(body, { section, task, round, audience } = {}) {
   return parts.join("\n\n");
 }
 
-// Resumen compacto para el orquestador: estado, huella, recuento de casillas y primera task sin marcar.
+// Resumen compacto para el orquestador: estado, huella, recuento de casillas, primera task sin marcar y la de cada agente.
 export function formatStatus(body) {
   const parsed = parseBody(body);
   const huella = hashTop(parsed.top);
@@ -414,19 +414,30 @@ export function formatStatus(body) {
     .filter((block) => /^\s*- \[[ xX]\] \*\*TASK-\d+:\*\*/.test(block));
   let checked = 0;
   let next = "ninguna";
+  const byAgent = new Map();
   for (const block of blocks) {
     const match = block.match(/^\s*- \[([ xX])\] \*\*(TASK-\d+):\*\*\s*(.*)$/m);
     if (!match) continue;
     if (match[1].toLowerCase() === "x") {
       checked += 1;
-    } else if (next === "ninguna") {
-      const agent = block.match(/\*\*Agente:\*\*\s*`([^`]+)`/)?.[1];
-      const round = taskRound(block);
+      continue;
+    }
+    const agent = block.match(/\*\*Agente:\*\*\s*`([^`]+)`/)?.[1];
+    const round = taskRound(block);
+    if (next === "ninguna") {
       const meta = [agent, round ? `ronda ${round}` : null].filter(Boolean).join(", ");
       next = `${match[2]}${meta ? ` (${meta})` : ""}: ${match[3].trim()}`;
     }
+    if (agent && !byAgent.has(agent)) byAgent.set(agent, `${agent} ${match[2]}${round ? ` (ronda ${round})` : ""}`);
   }
-  return [`Estado: ${state}`, `Huella: ${huella}`, `Tasks: ${checked}/${blocks.length} marcadas`, `Siguiente: ${next}`].join("\n");
+  const perAgent = byAgent.size ? [...byAgent.values()].join(", ") : "ninguna";
+  return [
+    `Estado: ${state}`,
+    `Huella: ${huella}`,
+    `Tasks: ${checked}/${blocks.length} marcadas`,
+    `Siguiente: ${next}`,
+    `Por agente: ${perAgent}`,
+  ].join("\n");
 }
 
 // Tasks marcadas que no figuran en ninguna línea «Tasks:». Las de la fase Pull request (agente `orquestador`,
@@ -649,9 +660,19 @@ function parseArgs(args) {
 }
 
 // gh.sh lanza gh con el token del .env del proyecto, nunca con la sesión de gh.
-function gh() {
-  const script = join(dirname(fileURLToPath(import.meta.url)), "gh.sh");
-  return async (args) => (await exec("bash", [script, ...args], { maxBuffer: 8 * 1024 * 1024 })).stdout;
+export const GH_TIMEOUT = 30000;
+
+export function gh({ script = join(dirname(fileURLToPath(import.meta.url)), "gh.sh"), timeout = GH_TIMEOUT } = {}) {
+  return async (args) => {
+    try {
+      return (await exec("bash", [script, ...args], { timeout, maxBuffer: 8 * 1024 * 1024 })).stdout;
+    } catch (error) {
+      if (error.killed && error.signal === "SIGTERM" && error.code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+        throw new IssueSpecError(`gh no respondió en ${timeout / 1000} s. Revisa la red y vuelve a lanzarlo.`);
+      }
+      throw error;
+    }
+  };
 }
 
 async function withTemporary(text, action) {
@@ -722,6 +743,13 @@ async function execute(
   const postComment = (text) => {
     if (api) return createNote(api, number, text);
     return withTemporary(text, (path) => call(["issue", "comment", number, ...repo, "--body-file", path]));
+  };
+  // La dirección del comentario recién publicado, para enlazarlo. Vacía si el forge no la da.
+  const commentUrl = async (posted) => {
+    if (!api) return String(posted ?? "").match(/https?:\/\/\S+/)?.[0] ?? "";
+    if (!posted?.id) return "";
+    const issueUrl = (await getIssue(api, number).catch(() => null))?.web_url;
+    return issueUrl ? `${issueUrl}#note_${posted.id}` : "";
   };
   // La cuenta del token: el FORGE_TOKEN del .env, con el que gh.sh lanza gh y gitlab.mjs llama a la API.
   const viewerLogin = async () => {
@@ -902,8 +930,9 @@ async function execute(
     if (!file) throw new IssueSpecError("Indica el fichero del comentario.", 1);
     const text = await readFile(file, "utf8");
     validateComment(text);
-    await postComment(text);
-    return `Issue #${number}: comentario publicado.`;
+    const posted = await postComment(text);
+    const url = await commentUrl(posted);
+    return url ? `Issue #${number}: comentario publicado: ${url}` : `Issue #${number}: comentario publicado.`;
   }
   if (command === "rounds") {
     const all = await roundNotes(options.revision ? (await source()).id : null);

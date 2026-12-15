@@ -39,7 +39,7 @@ body:
     id: package_version
     attributes:
       label: Versión del paquete
-      placeholder: 2.3.1
+      placeholder: 4.4.0
   - type: dropdown
     id: tool
     attributes:

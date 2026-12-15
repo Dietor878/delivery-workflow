@@ -164,7 +164,7 @@ test("cierre_fallo_de_documentacion_se_corrige_en_3_7", () => {
   assert.match(step7, /Si todas piden cambiar solo documentación, la spec o el plan, ese `concept-developer` las corrige en esa misma llamada y no añade task/);
   assert.match(step7, /el cierre siguiente lanza solo `concept-tester`, sobre los ficheros y secciones que esa llamada cambió/);
   assert.match(step7, /sin otro `concept-developer` por esas comprobaciones/);
-  assert.match(step7, /Tras una corrección hecha en la llamada, la ronda siguiente es solo el cierre nuevo: no lanza `code-developer` ni `code-tester`, y gasta ronda/);
+  assert.match(step7, /Tras una corrección hecha en la llamada, la ronda siguiente es solo el cierre nuevo: no lanza `code-developer` ni `code-tester`\. Las dos primeras veces por issue no gasta ronda; desde la tercera, sí/);
   assert.match(step7, /- \*\*Contexto:\*\* Antes de lanzar `concept-developer`, resume en pocas líneas la huella, las tasks pendientes, las comprobaciones fallidas, las observaciones anotadas, las respuestas legales y el primer `CL-NN` libre/);
   const step2 = readFileSync(SKILL, "utf8").split("3. **Cierre del bloque:**")[1].split("\n   2. ")[1].split("\n")[0];
   assert.match(step2, /que revisa el bloque entero; tras una corrección hecha en la llamada del paso 3\.7, solo los ficheros y secciones que esa llamada cambió\./);
@@ -189,15 +189,20 @@ const formatting = (agent) => {
   return text.split(/\d+\. \*\*Formateo:\*\*/)[1].split("\n\n## ")[0];
 };
 
-test("agentes_del_ciclo_devuelven_cinco_lineas_y_reporte", () => {
+test("agentes_del_ciclo_devuelven_diez_lineas_y_reporte", () => {
   for (const agent of REPORT_AGENTS) {
     const f = formatting(agent);
     assert.match(f, /reporte completo en el fichero de la línea `Reporte:` del encargo, fuera del repositorio/, agent);
-    assert.match(f, /como mucho 5 líneas/, agent);
+    assert.ok(f.includes(`con la primera línea \`<!-- Reporte ${agent} -->\``), `${agent}: cabecera del reporte`);
+    assert.match(f, /Publícalo en la issue con `node "<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs" comment N FICHERO`, que devuelve el enlace del comentario/, agent);
+    assert.match(f, /sin repetir el encargo, la spec ni el plan/, agent);
+    assert.match(f, /como mucho 10 líneas/, agent);
+    assert.doesNotMatch(f, /como mucho 5 líneas/, agent);
     assert.match(f, /recuento de tus listas en una línea/, agent);
-    assert.match(f, /la ruta del fichero de reporte/, agent);
+    assert.match(f, /el enlace al comentario del reporte, o la ruta del fichero si no pudiste publicarlo/, agent);
+    assert.match(f, /uno por línea con `fichero:línea`; si no caben, los primeros y «N más en el reporte»/, agent);
     assert.match(f, /citan `fichero:línea`/, agent);
-    assert.match(f, /el chat da solo el recuento y el fichero los lleva todos, uno por línea/, agent);
+    assert.match(f, /el chat da el recuento y los primeros, y el fichero los lleva todos, uno por línea/, agent);
   }
   assert.match(formatting("code-developer"), /resultado de linter, formateador y fronteras/);
   assert.match(formatting("code-developer"), /documentación ha quedado desfasada con su motivo/);
@@ -209,8 +214,8 @@ test("agentes_del_ciclo_devuelven_cinco_lineas_y_reporte", () => {
   assert.match(ct, /«Observaciones de documentación» y las «Observaciones de redacción» en dos listas separadas/);
   assert.match(ct, /`CL-NN`/);
   const ctText = readFileSync(join(AGENTS, "concept-tester.agent.md"), "utf8");
-  assert.match(ctText, /no edita el repositorio ni la issue/);
-  assert.match(ctText, /El único fichero que escribe es su reporte, en la ruta de `Reporte:` del encargo/);
+  assert.match(ctText, /no edita el repositorio ni el cuerpo de la issue/);
+  assert.match(ctText, /El único fichero que escribe es su reporte, en la ruta de `Reporte:` del encargo, que publica como comentario de la issue/);
 });
 
 test("agentes_del_ciclo_sin_reporte_devuelven_todo", () => {
@@ -233,11 +238,15 @@ test("orquestador_no_repite_suite", () => {
 
 test("code_developer_avisa_una_vez_si_falta_documentacion_de_dependencias", () => {
   const codeDev = readFileSync(join(AGENTS, "code-developer.agent.md"), "utf8");
-  assert.match(codeDev, /<carpeta de la skill setup-context7>\/scripts\/setup-context7\.mjs" detect/);
-  assert.match(codeDev, /tools\[\]\.docsRefresh/);
-  assert.match(codeDev, /Si hay `pending`, añade un único aviso al cierre/);
-  assert.match(codeDev, /No llames a `apply`, no cambies la regla y no reindexes/);
-  assert.match(codeDev, /Un canal `unavailable` no demuestra que una dependencia sea nueva/);
+  assert.doesNotMatch(codeDev, /setup-context7/);
+  assert.match(codeDev, /sin llamar a ningún script, sin escribir archivos y sin reindexar/);
+  assert.match(codeDev, /compara las dependencias directas del manifiesto con `\.docs-rag\/inventory\.json`/);
+  assert.match(codeDev, /un único aviso que la recomiende `\/setup-docs-rag`/);
+  assert.match(codeDev, /entre `<!-- delivery-workflow:context7 -->` y `<!-- \/delivery-workflow:context7 -->`/);
+  assert.match(codeDev, /con la receta dentro del propio aviso: añadirlas a mano al bloque delimitado o pedírselo al agente de la sesión en una frase/);
+  assert.match(codeDev, /No actualices el bloque, no lo crees si no existe/);
+  assert.match(codeDev, /Sin bloque y sin `docs-rag` registrado: silencio/);
+  assert.match(codeDev, /Un inventario ausente o roto no demuestra que una dependencia sea nueva/);
 });
 
 test("reduccion_de_tokens_prioridades_1_a_5_1", () => {
@@ -429,7 +438,9 @@ test("encargo_del_ciclo_trae_reporte", () => {
   }
   assert.match(para, /fuera del repositorio/, "el fichero vive fuera del repositorio");
   assert.match(para, /uno por llamada/, "un fichero por llamada");
-  assert.match(para, /5 líneas/, "el agente devuelve 5 líneas al chat");
+  assert.match(para, /como mucho 10 líneas: el veredicto, sus hallazgos con `fichero:línea` y el enlace al comentario/, "el agente devuelve hasta 10 líneas al chat");
+  assert.match(para, /lo publica en la issue con `issue-spec comment` \(primera línea `<!-- Reporte <agente> -->`\)/, "el reporte se publica en la issue");
+  assert.match(para, /toman las listas de esas líneas y enlazan el reporte; si el agente dice que no caben, toman las que faltan del fichero/, "el fichero solo si no caben");
   assert.match(para, /no puede escribirlo o el encargo no trae `Reporte:`, devuelve el reporte completo en el chat/, "vuelta al chat sin fichero");
   assert.match(para, /`legal-advisor`/, "el encargo de legal-advisor toma las listas del fichero");
   assert.match(para, /la ronda siguiente/, "el encargo de la ronda siguiente toma las listas del fichero");
@@ -438,11 +449,15 @@ test("encargo_del_ciclo_trae_reporte", () => {
 function assertReadsListsFromReport(name, text, marker) {
   assert.ok(text, `${name}: el paso existe`);
   assert.ok(text.includes(marker), `${name}: construye ${marker}`);
-  assert.match(text, /las 5 líneas de cada agente/, `${name}: usa las 5 líneas de cada agente`);
-  for (const field of ["veredicto", "recuento de sus listas", "ruta del reporte", "huella si cambió"]) {
-    assert.ok(text.includes(field), `${name}: las 5 líneas traen ${field}`);
+  assert.match(text, /las líneas que devolvió cada agente/, `${name}: usa las líneas que devolvió cada agente`);
+  for (const field of ["veredicto", "recuento de sus listas", "sus hallazgos con `fichero:línea`", "enlace a su reporte", "huella si cambió"]) {
+    assert.ok(text.includes(field), `${name}: las líneas traen ${field}`);
   }
-  assert.match(text, /lee el fichero de la línea `Reporte:` del encargo: las listas no caben en las 5 líneas/, `${name}: las listas salen del fichero`);
+  assert.match(
+    text,
+    /No leas el fichero de la línea `Reporte:` del encargo: solo si el agente dice que sus hallazgos no caben en lo que devolvió, toma de ese fichero los que faltan/,
+    `${name}: el fichero solo para lo que no cabe`,
+  );
   assert.ok(
     text.includes("Si ese fichero no existe o el agente devolvió el reporte completo en el chat, las toma de su respuesta"),
     `${name}: vuelve al chat si no hay fichero`,

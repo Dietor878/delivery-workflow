@@ -4,7 +4,7 @@ Lee este fichero solo cuando necesites una ruta instalada, un prefijo de comando
 
 ## Sesión activa
 
-- **`GIT_WORKFLOW_TOOL`** en el entorno o en `.env`: `opencode`, `claude`, `cursor` o `codex`. Lo usan `check-status` y `configure-models status` cuando hay varias herramientas instaladas.
+- **`GIT_WORKFLOW_TOOL`** en el entorno o en `.env`: `opencode`, `claude`, `cursor` o `codex`. Lo usan `check-status` y `configure-models status`. Si no está definida, se detecta la herramienta activa y, si no puede decidirse, se usa `opencode`.
 - Sin variable: el script deduce la herramienta (ruta de la skill bajo `.claude/`, `.cursor/`, `.codex/`, señales del harness o una sola carpeta de agentes en el proyecto).
 
 ## Carpetas tras `apm install`
@@ -33,7 +33,6 @@ Sustituye `<carpeta de la skill NOMBRE>` por la ruta de la fila de la tabla (mis
 Ejemplos frecuentes:
 
 - **issue-spec:** `node "<carpeta de la skill issue-spec>/scripts/issue-spec.mjs" …`
-- **setup-context7 detect:** `node "<carpeta de la skill setup-context7>/scripts/setup-context7.mjs" detect`
 - **review-pr (carpeta de reportes):** `node "<carpeta de la skill review-pr>/scripts/create-report-dir.mjs" …` (misma ruta bajo `.agents/skills/` o `.claude/skills/`)
 
 ## Reglas de proyecto por herramienta
@@ -49,6 +48,17 @@ Ejemplos frecuentes:
 - **Continuar** `concept-developer`, `concept-tester` o `repo-reader` cuando la herramienta lo permita; los revisores de PR y `code-developer` / `code-tester` van siempre en sesión nueva.
 - **OpenCode — continuar con `prompt` nuevo:** herramienta `subagent` con `agent`, `sessionID` y `prompt` (no uses `subagent_type` ni `resume` de Cursor).
 - **Cursor / Claude Code:** sigue la API de subagentes de tu herramienta; detalle en su documentación.
+
+## Config de usuario del MCP
+
+`check-status` lee la de la herramienta activa para avisar de un Context7 remoto heredado. No la modifica.
+
+| Herramienta | Fichero |
+| --- | --- |
+| opencode | `~/.config/opencode/opencode.json` (con `XDG_CONFIG_HOME`, `$XDG_CONFIG_HOME/opencode/opencode.json`) |
+| Claude Code | `~/.claude.json` |
+| Cursor | `~/.cursor/mcp.json` |
+| Codex | `~/.codex/config.toml` |
 
 ## Orden en documentación del paquete
 

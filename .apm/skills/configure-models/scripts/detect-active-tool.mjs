@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const TOOL_IDS = ["opencode", "claude", "cursor", "codex"];
 
+export const DEFAULT_TOOL = "opencode";
+
 const AGENTS_DIRS = {
   opencode: ".opencode/agents",
   claude: ".claude/agents",
@@ -87,10 +89,7 @@ export function detectActiveTool({ root, env = process.env, skillDir = env.GIT_W
   const present = TOOL_IDS.filter((t) => existsSync(join(repo, AGENTS_DIRS[t])));
   if (present.length === 1) return { tool: present[0], source: "agents-dir" };
 
-  return {
-    error:
-      "define GIT_WORKFLOW_TOOL=opencode|claude|cursor|codex en el entorno o en .env (varias herramientas instaladas o ruta .agents/skills ambigua)",
-  };
+  return { tool: DEFAULT_TOOL, source: "default" };
 }
 
 export function agentsDirFor(tool) {

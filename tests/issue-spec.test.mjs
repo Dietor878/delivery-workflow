@@ -7,7 +7,7 @@ import {
   parseBody, hashTop, preserveCheckedTasks, replaceSections, tickTasks, tickTask, setState, findSecret, run, MAX_BODY,
   isRevisionComment, latestRevision, nextRevisionNumber, ensureRevisionHeader, formatReviewNotes,
   isTrusted, TRUSTED_ROLES, roundMark, sinceLastClose, untracedTasks, NOTHING_PENDING, isBot,
-  filterPlanByRound, inferPlanAudience, taskRound, formatStatus,
+  filterPlanByRound, inferPlanAudience, taskRound, formatStatus, gh, IssueSpecError,
 } from "../.apm/skills/issue-spec/scripts/issue-spec.mjs";
 
 const TOP = "## Qué hay que hacer\n\nAlgo.\n\n## Cómo probarlo\n\n1. Mirar.\n\nRevisan: Ada";
@@ -790,6 +790,27 @@ test("comment no publica una marca de ronda o de cierre mal escrita", async () =
   }
 });
 
+test("comment devuelve la dirección del comentario para enlazar el reporte", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "issue-spec-url-"));
+  const file = join(dir, "reporte.md");
+  await writeFile(file, "<!-- Reporte code-tester -->\nVeredicto: pasa\n");
+  const url = "https://github.com/o/r/issues/7#issuecomment-123";
+  const call = async (args) => (args[1] === "comment" ? `${url}\n` : "");
+  assert.equal(await run(["comment", "7", file], { run: call }), `Issue #7: comentario publicado: ${url}`);
+  // Sin dirección en la salida del forge, el mensaje de siempre.
+  assert.equal(await run(["comment", "7", file], { run: async () => "" }), "Issue #7: comentario publicado.");
+
+  const gitlab = {
+    scoped: (path) => path,
+    request: async (method, path) =>
+      method === "POST" ? { data: { id: 42 } } : { data: { web_url: "https://gitlab.com/g/p/-/issues/7" } },
+  };
+  assert.equal(
+    await run(["comment", "7", file], { gitlab }),
+    "Issue #7: comentario publicado: https://gitlab.com/g/p/-/issues/7#note_42",
+  );
+});
+
 const FULL = `${TOP}\n\n## Spec\n\nS\n\n## Plan\n\nP\n\n## Tasks\n\n### Fase 2: Implementación\n\n- [ ] **TASK-02:** Código\n  - **Agente:** \`code-developer\`\n- [ ] **TASK-03:** Más código\n  - **Agente:** \`code-developer\`\n\n### Fase 3: Verificación\n\n- [ ] **TASK-04:** Tests\n  - **Agente:** \`code-tester\`\n`;
 
 test("read admite varias secciones y --task", async () => {
@@ -912,9 +933,34 @@ test("status devuelve Estado, Huella, recuento de tasks y siguiente task sin mar
       `Huella: ${hashTop(TOP)}`,
       "Tasks: 1/3 marcadas",
       "Siguiente: TASK-02 (code-developer, ronda 1): Primera capa",
+      "Por agente: code-developer TASK-02 (ronda 1)",
     ].join("\n"),
   );
-  assert.match(formatStatus(TOP), /Estado: sin spec[\s\S]*Tasks: 0\/0 marcadas\nSiguiente: ninguna/);
+  assert.match(formatStatus(TOP), /Estado: sin spec[\s\S]*Tasks: 0\/0 marcadas\nSiguiente: ninguna\nPor agente: ninguna$/);
+});
+
+test("status da la primera task sin marcar de cada agente aunque la siguiente sea de otro", () => {
+  const body = [
+    TOP,
+    "## Spec",
+    "> Estado: **Borrador** · Creada: 2026-12-14 · Aprobada: —",
+    "## Tasks",
+    "- [ ] **TASK-01:** Suite inicial\n  - **Agente:** `code-tester`\n  - **Ronda:** 0",
+    "- [x] **TASK-02:** Primera capa\n  - **Agente:** `code-developer`\n  - **Ronda:** 1",
+    "- [ ] **TASK-03:** Segunda capa\n  - **Agente:** `code-developer`\n  - **Ronda:** 2",
+    "- [ ] **TASK-04:** Documentación\n  - **Agente:** `concept-developer`",
+    "- [ ] **TASK-05:** Tests\n  - **Agente:** `code-tester`",
+    "- [ ] **TASK-06:** Sin agente",
+  ].join("\n\n");
+  const lines = formatStatus(body).split("\n");
+  assert.equal(lines.length, 5);
+  assert.equal(lines[3], "Siguiente: TASK-01 (code-tester, ronda 0): Suite inicial");
+  assert.equal(lines[4], "Por agente: code-tester TASK-01 (ronda 0), code-developer TASK-03 (ronda 2), concept-developer TASK-04");
+});
+
+test("status sin tasks pendientes dice ninguna en Por agente", () => {
+  const body = `${TOP}\n\n## Tasks\n\n- [x] **TASK-01:** Hecha\n  - **Agente:** \`code-tester\``;
+  assert.match(formatStatus(body), /Tasks: 1\/1 marcadas\nSiguiente: ninguna\nPor agente: ninguna$/);
 });
 
 test("close-round publica el comentario y marca las tasks en una sola orden o aborta si algo es inválido", async () => {
@@ -946,4 +992,25 @@ test("close-round publica el comentario y marca las tasks en una sola orden o ab
     /TASK-99/,
   );
   assert.ok(!badCalls.some((args) => args[1] === "comment" || args[1] === "edit"));
+});
+
+test("gh que no responde acaba con un error de tiempo agotado", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "issue-spec-gh-"));
+  const script = join(dir, "gh.sh");
+  await writeFile(script, "sleep 5\n");
+  await assert.rejects(gh({ script, timeout: 200 })(["issue", "view", "1"]), (error) => {
+    assert.ok(error instanceof IssueSpecError);
+    assert.match(error.message, /no respondió/);
+    return true;
+  });
+});
+
+test("una respuesta de gh demasiado grande no se confunde con el tiempo agotado", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "issue-spec-gh-"));
+  const script = join(dir, "gh.sh");
+  await writeFile(script, "head -c 9000000 /dev/zero\n");
+  await assert.rejects(gh({ script })(["issue", "view", "1"]), (error) => {
+    assert.equal(error.code, "ERR_CHILD_PROCESS_STDIO_MAXBUFFER");
+    return true;
+  });
 });
