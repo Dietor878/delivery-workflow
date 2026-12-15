@@ -56,7 +56,7 @@ El paso siguiente empieza cuando llega el resultado del subagente. Si va en segu
 
 **Qué subagente, nuevo o el mismo.** `code-tester`, `pr-reviewer`, `pr-second-reviewer` y `pr-judge` se lanzan siempre nuevos; `code-developer`, `concept-developer`, `concept-tester` y `repo-reader` se continúan si la herramienta lo permite (`references/tool-paths.md`). El encargo de documentación final del cierre (paso 3.1) es la excepción: se abre siempre en sesión nueva.
 
-**Qué lee cada uno**, con `node "<carpeta de la skill issue-spec>/scripts/issue-spec.mjs"`. `read --round N` filtra `## Plan`: código (análisis, diseño y ronda), tests (estrategia y traducción) o cierre (sin rondas).
+**Qué lee cada uno**, con `node "<carpeta de la skill issue-spec>/scripts/issue-spec.mjs"`. `read --round N` filtra `## Plan`: código (análisis, diseño y ronda), tests (además estrategia y traducción) o cierre (sin rondas).
 
 - `code-developer`: `read N --section spec,plan --task <su task> --round <su ronda>` (nueva); si continúa: `--section plan` y task.
 - `code-tester`: `read N --section spec,plan`, sin `--round`, y `read N --task <su task>` por cada task suya; en TASK-01, solo `read N --task TASK-01` y ejecutar la suite.
