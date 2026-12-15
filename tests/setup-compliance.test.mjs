@@ -275,13 +275,13 @@ test("traceMonitoring detecta Phoenix", () => {
     retentionDays: 30,
   });
 
-  const soloCompose = project();
-  put(soloCompose, ".phoenix/docker-compose.yml", "services: {}\n");
-  assert.deepEqual(exec(soloCompose, ["detect"]).traceMonitoring, {
+  const soloDatos = project();
+  mkdirSync(join(soloDatos, ".phoenix/data"), { recursive: true });
+  assert.deepEqual(exec(soloDatos, ["detect"]).traceMonitoring, {
     declared: true,
     active: true,
-    source: ".phoenix/docker-compose.yml",
-    sources: [".phoenix/docker-compose.yml"],
+    source: ".phoenix/data",
+    sources: [".phoenix/data"],
     retentionDays: 30,
   });
 
@@ -366,9 +366,9 @@ test("traceMonitoring cita la documentación local sin activar el monitoreo", ()
   assert.ok(doc.sources.includes("docs/PHOENIX.md"));
 });
 
-test("traceMonitoring reúne compose, hooks y plugin con la primera fuente citable", () => {
+test("traceMonitoring reúne la carpeta de datos, hooks y plugin con la primera fuente citable", () => {
   const root = project();
-  put(root, ".phoenix/docker-compose.yml", "services: {}\n");
+  mkdirSync(join(root, ".phoenix/data"), { recursive: true });
   put(root, ".claude/settings.json", HOOK);
   put(root, ".cursor/hooks.json", HOOK);
   put(root, ".codex/hooks.json", HOOK);
@@ -378,9 +378,9 @@ test("traceMonitoring reúne compose, hooks y plugin con la primera fuente citab
   const tm = exec(root, ["detect"]).traceMonitoring;
   assert.equal(tm.declared, true);
   assert.equal(tm.active, true);
-  assert.equal(tm.source, ".phoenix/docker-compose.yml");
+  assert.equal(tm.source, ".phoenix/data");
   assert.deepEqual(tm.sources, [
-    ".phoenix/docker-compose.yml",
+    ".phoenix/data",
     ".claude/settings.json",
     ".cursor/hooks.json",
     ".codex/hooks.json",
@@ -389,6 +389,41 @@ test("traceMonitoring reúne compose, hooks y plugin con la primera fuente citab
     "docs/PHOENIX.md",
   ]);
   assert.equal(tm.retentionDays, 30);
+});
+
+test("traceMonitoring solo cita .env.example si existe y contiene la variable", () => {
+  // Revisión, punto 4: sin la variable, la fuente citable es docs/PHOENIX.md.
+  const sinVariable = project();
+  put(sinVariable, ".env.example", "OTRA=valor\n# PHOENIX_JUDGE_MODEL=\n");
+  put(sinVariable, "docs/PHOENIX.md", "# Monitoreo local\n");
+  const a = exec(sinVariable, ["detect"]).traceMonitoring;
+  assert.deepEqual(a.sources, ["docs/PHOENIX.md"]);
+  assert.equal(a.source, "docs/PHOENIX.md");
+  assert.equal(a.declared, true);
+  assert.equal(a.active, false);
+
+  const ausente = project();
+  put(ausente, "docs/PHOENIX.md", "# Monitoreo local\n");
+  const b = exec(ausente, ["detect"]).traceMonitoring;
+  assert.deepEqual(b.sources, ["docs/PHOENIX.md"]);
+  assert.equal(b.source, "docs/PHOENIX.md");
+
+  const soloSinVariable = project();
+  put(soloSinVariable, ".env.example", "OTRA=valor\n");
+  assert.deepEqual(exec(soloSinVariable, ["detect"]).traceMonitoring, {
+    declared: false,
+    active: false,
+    source: null,
+    sources: [],
+    retentionDays: 30,
+  });
+
+  const conVariable = project();
+  put(conVariable, ".env.example", "# PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006\n");
+  put(conVariable, "docs/PHOENIX.md", "# Monitoreo local\n");
+  const c = exec(conVariable, ["detect"]).traceMonitoring;
+  assert.deepEqual(c.sources, [".env.example", "docs/PHOENIX.md"]);
+  assert.equal(c.source, ".env.example");
 });
 
 test("la plantilla de la DPIA trae la sección de registro local de trazas", () => {

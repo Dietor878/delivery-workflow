@@ -36,13 +36,21 @@ test("cada skill del paquete tiene su comando y ningún comando queda sin skill"
 });
 
 test("los prompts del repositorio están al día", () => {
-  // Escenario 24: --check no encuentra diferencias y hay un prompt por skill, incluido el de setup-phoenix.
+  // Escenario 24: --check no encuentra diferencias y hay un prompt por skill, incluidos los de setup-phoenix, start-phoenix y stop-phoenix.
   const out = execFileSync(process.execPath, [join(root, ".github/scripts/generate-skill-commands.mjs"), "--check", "--root", root], { encoding: "utf8" });
   assert.match(out, /al día/);
   const skills = expectedPrompts(root);
   assert.ok(skills.has("setup-phoenix"));
   assert.ok(existsSync(join(root, PROMPTS_PATH, "setup-phoenix.prompt.md")));
   assert.match(readFileSync(join(root, PROMPTS_PATH, "setup-phoenix.prompt.md"), "utf8"), /la skill `setup-phoenix`/);
+  for (const name of ["start-phoenix", "stop-phoenix"]) {
+    assert.ok(skills.has(name), `${name}: hay prompt esperado`);
+    assert.ok(existsSync(join(root, PROMPTS_PATH, `${name}.prompt.md`)), `${name}: prompt generado`);
+    const text = readFileSync(join(root, PROMPTS_PATH, `${name}.prompt.md`), "utf8");
+    assert.match(text, new RegExp(`la skill \`${name}\``));
+    assert.equal(text, skills.get(name), `${name}: igual que el generador`);
+  }
+  assert.equal(skills.size, 40);
   const prompts = readdirSync(join(root, PROMPTS_PATH)).filter((f) => f.endsWith(".prompt.md"));
   assert.equal(prompts.length, skills.size);
 });

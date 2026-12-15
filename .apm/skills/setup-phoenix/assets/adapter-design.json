@@ -213,8 +213,8 @@
     }
   },
   "applyResetContract": {
-    "detect": "Informar por herramienta: hooks/plugin presentes, sandbox allowlist, PHOENIX_COLLECTOR_ENDPOINT presente (sin revelar valores), carpeta .phoenix/ y, en OpenCode, carga del plugin y envío de prueba",
-    "apply": "Registrar solo el adaptador de la herramienta según este diseño, escribir .phoenix/ con un único contenedor de Phoenix y recordar apm approve de los artefactos",
+    "detect": "Informar de uv, del proceso de Phoenix y de /healthz, y por herramienta: hooks/plugin presentes, sandbox allowlist, PHOENIX_COLLECTOR_ENDPOINT presente (sin revelar valores), carpeta .phoenix/ y, en OpenCode, carga del plugin y envío de prueba",
+    "apply": "Registrar solo el adaptador de la herramienta según este diseño, escribir .phoenix/ (carpeta de datos y .gitignore) sin arrancar Phoenix, que arranca /start-phoenix, y recordar apm approve de los artefactos",
     "reset": "Quitar registros de hooks/plugin añadidos por apply; no borrar ediciones ajenas"
   }
 }

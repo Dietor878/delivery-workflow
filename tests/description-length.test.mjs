@@ -22,8 +22,8 @@ test("toda descripción dice cuándo se usa o quién la lanza", () => {
   }
 });
 
-test("el inventario cubre las 38 skills y los 9 agentes del paquete", () => {
-  assert.equal(skills.length, 38);
+test("el inventario cubre las 40 skills y los 9 agentes del paquete", () => {
+  assert.equal(skills.length, 40);
   assert.equal(agents.length, 9);
 });
 

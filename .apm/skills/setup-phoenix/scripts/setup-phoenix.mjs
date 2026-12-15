@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // setup-phoenix: detect / apply / reset [--drop-data]. JSON por stdout; textos en español.
-import { execFile as execFileCb } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -12,9 +11,20 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
+import {
+  PHOENIX_DIR,
+  PHOENIX_HOST_DEFAULT,
+  PHOENIX_PORT,
+  UV_INSTALL,
+  checkHealth,
+  checkUv,
+  processStatus,
+  tryRun,
+  waitForHealth,
+} from "./phoenix-process.mjs";
 
-const execFile = promisify(execFileCb);
+export { PHOENIX_DIR, PHOENIX_HOST_DEFAULT, PHOENIX_PORT, checkHealth, tryRun, waitForHealth };
+
 const here = dirname(fileURLToPath(import.meta.url));
 
 export class SetupPhoenixError extends Error {
@@ -25,12 +35,8 @@ export class SetupPhoenixError extends Error {
 }
 
 export const ASSETS_DIR = join(here, "..", "assets");
-export const COMPOSE_TEMPLATE = join(ASSETS_DIR, "phoenix", "docker-compose.yml");
 export const OPENCODE_PLUGIN_SRC = join(ASSETS_DIR, "opencode-plugin");
-export const PHOENIX_DIR = ".phoenix";
 export const STATE_FILE = "apply-state.json";
-export const PHOENIX_PORT = 6006;
-export const PHOENIX_HOST_DEFAULT = `http://127.0.0.1:${PHOENIX_PORT}`;
 export const COLLECTOR_ENV_KEY = "PHOENIX_COLLECTOR_ENDPOINT";
 export const RETENTION_DAYS = 30;
 // El juez no tiene modelo ni proveedor por defecto: la persona los configura.
@@ -60,37 +66,18 @@ export const SANDBOX_ENTRIES = {
 
 export const USAGE = [
   "Uso: setup-phoenix.mjs <detect|apply|reset> --tool opencode|claude|cursor|codex [opciones]",
-  "  detect       Estado de Docker, contenedores, hooks, sandbox y variables PHOENIX_* (sin valores). No escribe.",
-  "  apply        Comprueba Docker; escribe .phoenix/, PHOENIX_COLLECTOR_ENDPOINT en .env, sandbox localhost, hooks/plugin de telemetría; arranca el contenedor de Phoenix.",
-  "  reset        Quita hooks/plugin y revierte sandbox/registro. Con --tool, solo los de esa herramienta. Con --drop-data borra también .phoenix/ de inmediato.",
+  "  detect       Estado de uv, del proceso de Phoenix, de /healthz, de hooks, sandbox y variables PHOENIX_* (sin valores). No escribe.",
+  "  apply        Escribe .phoenix/, PHOENIX_COLLECTOR_ENDPOINT en .env, sandbox localhost, hooks/plugin de telemetría. No arranca Phoenix: para eso, /start-phoenix.",
+  "  reset        Quita hooks/plugin y revierte sandbox/registro. Con --tool, solo los de esa herramienta. No para Phoenix (/stop-phoenix). Con --drop-data borra también .phoenix/ de inmediato; con Phoenix en marcha se niega.",
   "--tool es obligatorio en detect y apply: la misma herramienta que en apm install --target. Solo se registra su adaptador.",
-  "Opciones: --tool HERRAMIENTA  --drop-data  --root RUTA  --skip-docker",
+  "Opciones: --tool HERRAMIENTA  --drop-data  --root RUTA",
 ].join("\n");
 
 const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 
-export async function tryRun(cmd, args, opts = {}) {
-  try {
-    const { stdout, stderr } = await execFile(cmd, args, {
-      timeout: opts.timeout ?? 20000,
-      windowsHide: true,
-      cwd: opts.cwd,
-      env: opts.env ? { ...process.env, ...opts.env } : process.env,
-      maxBuffer: 8 * 1024 * 1024,
-    });
-    return { ok: true, out: String(stdout ?? "").trim(), stderr: String(stderr ?? "").trim() };
-  } catch (e) {
-    return {
-      ok: false,
-      out: String(e.stderr ?? e.stdout ?? e.message ?? "").trim(),
-      missing: e.code === "ENOENT",
-    };
-  }
-}
-
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
-  const opts = { command, root: null, tool: null, dropData: false, skipDocker: false };
+  const opts = { command, root: null, tool: null, dropData: false };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === "--root") {
@@ -106,7 +93,6 @@ export function parseArgs(argv) {
       }
       opts.tool = value;
     } else if (a === "--drop-data") opts.dropData = true;
-    else if (a === "--skip-docker") opts.skipDocker = true;
     else throw new SetupPhoenixError(`Argumento desconocido: ${a}\n${USAGE}`, 2);
   }
   return opts;
@@ -679,7 +665,7 @@ export async function hooksPresence(root, opts = {}) {
   };
 }
 
-// --- Carpeta .phoenix / compose ---
+// --- Carpeta .phoenix ---
 
 export function ensurePhoenixDir(root) {
   const dir = join(root, PHOENIX_DIR);
@@ -687,21 +673,6 @@ export function ensurePhoenixDir(root) {
   const ignore = join(dir, ".gitignore");
   if (readText(ignore) !== "*\n") writeFileSync(ignore, "*\n");
   return dir;
-}
-
-// Escribe el compose de la plantilla. Un compose editado a mano se conserva y se avisa.
-export function writeComposeFile(root, previousHash) {
-  ensurePhoenixDir(root);
-  const rel = `${PHOENIX_DIR}/docker-compose.yml`;
-  const dest = join(root, rel);
-  const template = readFileSync(COMPOSE_TEMPLATE, "utf8");
-  const existing = readText(dest);
-  if (existing === template) return { path: rel, result: "unchanged", hash: sha256(template) };
-  if (existing !== null && !(previousHash && sha256(existing) === previousHash)) {
-    return { path: rel, result: "conserved", hash: previousHash ?? null, warning: conservedWarning(rel) };
-  }
-  writeAtomic(dest, template);
-  return { path: rel, result: existing === null ? "created" : "updated", hash: sha256(template) };
 }
 
 function loadState(root) {
@@ -719,93 +690,8 @@ function saveState(root, state) {
   writeAtomic(join(root, PHOENIX_DIR, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`);
 }
 
-// --- Docker ---
-
-export async function checkDocker(run = tryRun) {
-  const docker = await run("docker", ["info", "--format", "{{.ServerVersion}}"]);
-  return {
-    ok: docker.ok,
-    detail: docker.ok
-      ? `Docker ${docker.out}`
-      : docker.missing
-        ? "Docker no está instalado."
-        : "Docker no responde: arranca Docker Desktop o el servicio.",
-  };
-}
-
-export async function composeStatus(root, run = tryRun) {
-  const compose = join(root, PHOENIX_DIR, "docker-compose.yml");
-  if (!existsSync(compose)) return { exists: false, running: false, detail: `${PHOENIX_DIR}/docker-compose.yml ausente` };
-  const ps = await run("docker", ["compose", "-f", compose, "ps", "--format", "json"], {
-    cwd: join(root, PHOENIX_DIR),
-    timeout: 60000,
-  });
-  if (!ps.ok) return { exists: true, running: false, detail: "docker compose ps falló" };
-  const lines = ps.out
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  let running = false;
-  const consider = (row) => {
-    if (!row || typeof row !== "object") return;
-    const state = String(row.State ?? row.Status ?? "").trim();
-    const status = String(row.Status ?? row.State ?? "").trim();
-    const health = String(row.Health ?? row.health ?? "").trim();
-    if (/running|up/i.test(state) || /running|up/i.test(status) || /healthy/i.test(health)) running = true;
-  };
-  for (const line of lines) {
-    try {
-      const parsed = JSON.parse(line);
-      const rows = Array.isArray(parsed) ? parsed : [parsed];
-      for (const row of rows) consider(row);
-    } catch {
-      if (/running|up|healthy/i.test(line)) running = true;
-    }
-  }
-  return { exists: true, running, detail: running ? "contenedores en marcha" : "compose presente; contenedores no en marcha" };
-}
-
-export async function composeUp(root, run = tryRun) {
-  const dir = join(root, PHOENIX_DIR);
-  const compose = join(dir, "docker-compose.yml");
-  const r = await run("docker", ["compose", "-f", compose, "up", "-d"], { cwd: dir, timeout: 600000 });
-  if (!r.ok) throw new SetupPhoenixError(`No se pudo arrancar Phoenix con Docker Compose: ${r.out}`, 4);
-  return { result: "started", detail: r.out || "docker compose up -d" };
-}
-
-export async function composeDown(root, run = tryRun, { volumes = false } = {}) {
-  const dir = join(root, PHOENIX_DIR);
-  const compose = join(dir, "docker-compose.yml");
-  if (!existsSync(compose)) return { result: "missing" };
-  const args = ["compose", "-f", compose, "down"];
-  if (volumes) args.push("-v");
-  const r = await run("docker", args, { cwd: dir, timeout: 180000 });
-  return { result: r.ok ? "stopped" : "failed", detail: r.out };
-}
-
 function safeName(e) {
   return e && typeof e === "object" && typeof e.name === "string" ? e.name : "Error";
-}
-
-// GET /healthz de Phoenix desde el equipo. No lanza: devuelve el estado.
-export async function checkHealth(host = PHOENIX_HOST_DEFAULT, { fetchImpl = fetch, timeoutMs = 2000 } = {}) {
-  const url = `${String(host).replace(/\/+$/, "")}/healthz`;
-  try {
-    const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
-    return { ok: res.ok === true, status: res.status ?? null, url };
-  } catch (e) {
-    return { ok: false, status: null, url, reason: safeName(e) };
-  }
-}
-
-export async function waitForHealth(host, { fetchImpl = fetch, attempts = 45, delayMs = 2000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-  let last = { ok: false, status: null, reason: "sin intentos" };
-  for (let i = 0; i < attempts; i++) {
-    last = await checkHealth(host, { fetchImpl });
-    if (last.ok) return last;
-    if (i < attempts - 1) await sleep(delayMs);
-  }
-  return last;
 }
 
 export const PHOENIX_TOOLS = ["opencode", "claude", "cursor", "codex"];
@@ -823,20 +709,21 @@ export function requireTool(tool, command = "apply") {
 
 // --- Órdenes ---
 
-export async function detect({ root, tool, run = tryRun, hooks = {}, fetchImpl = fetch }) {
+export async function detect({ root, tool, run = tryRun, hooks = {}, fetchImpl = fetch, killImpl }) {
   requireTool(tool, "detect");
-  const docker = await checkDocker(run);
-  const containers = docker.ok ? await composeStatus(root, run) : { exists: false, running: false, detail: "Docker no disponible" };
+  const uv = await checkUv(run);
+  const proc = processStatus(root, { killImpl });
   const envText = readText(join(root, ".env"));
   const envValues = envText === null ? {} : parseEnv(envText);
   const host = envValues[COLLECTOR_ENV_KEY] || PHOENIX_HOST_DEFAULT;
-  const health = containers.running ? await checkHealth(host, { fetchImpl }) : { ok: false, status: null, reason: "contenedor no en marcha" };
+  const health = await checkHealth(host, { fetchImpl });
   const presence = await hooksPresence(root, hooks);
   const others = PHOENIX_TOOLS.filter((t) => t !== tool && presence[t]?.registered);
   return {
     tool,
-    docker,
-    containers: { ...containers, health },
+    uv,
+    process: proc,
+    health,
     hooks: presence,
     otherToolsRegistered: others,
     sandbox: sandboxPresence(root),
@@ -939,10 +826,11 @@ function unregisterTool(root, tool, state, warnings, { sandboxEntries } = {}) {
   return { hooks, sandbox };
 }
 
-export async function apply({ root, tool, run = tryRun, skipDocker = false, fetchImpl = fetch, sleep, attempts }) {
+export async function apply({ root, tool }) {
   requireTool(tool, "apply");
   const warnings = [];
   const notes = [
+    `Phoenix no se arranca aquí: lanza /start-phoenix. Necesita uv; si falta, instálalo con \`${UV_INSTALL}\`.`,
     `Retención documentada de trazas locales: ${RETENTION_DAYS} días. reset --drop-data borra los datos de inmediato.`,
     `El envío de telemetría queda condicionado a ${COLLECTOR_ENV_KEY} en el .env; sin ella los hooks no envían.`,
     "Phoenix corre sin autenticación y solo es accesible desde 127.0.0.1. Solo una instancia puede usar el puerto 6006 a la vez.",
@@ -950,29 +838,9 @@ export async function apply({ root, tool, run = tryRun, skipDocker = false, fetc
     ...executablesApproveNotes(readText(join(root, "apm.yml"))),
   ];
 
-  let docker = { ok: true, detail: "omitido (--skip-docker)" };
-  if (!skipDocker) {
-    docker = await checkDocker(run);
-    if (!docker.ok) throw new SetupPhoenixError(`${docker.detail} No se ha escrito nada.`, 3);
-  }
-
   const existingState = loadState(root);
   const files = { ...(existingState?.files ?? {}) };
-
-  // Carpeta .phoenix/ y contenedor primero: si Docker falla, no quedan hooks ni variable.
-  const composeFile = writeComposeFile(root, existingState?.files?.[`${PHOENIX_DIR}/docker-compose.yml`]);
-  if (composeFile.warning) warnings.push(composeFile.warning);
-  files[composeFile.path] = composeFile.hash;
-
-  let compose = { result: "skipped", detail: "Docker omitido" };
-  let health = null;
-  if (!skipDocker) {
-    compose = await composeUp(root, run);
-    health = await waitForHealth(PHOENIX_HOST_DEFAULT, { fetchImpl, sleep, attempts });
-    if (!health.ok) {
-      warnings.push(`Phoenix aún no responde en ${PHOENIX_HOST_DEFAULT}/healthz: los eventos se encolan hasta que arranque.`);
-    }
-  }
+  ensurePhoenixDir(root);
 
   // .env del proyecto
   const envPath = join(root, ".env");
@@ -1026,8 +894,6 @@ export async function apply({ root, tool, run = tryRun, skipDocker = false, fetc
 
   return {
     tool,
-    docker,
-    compose: { ...compose, file: composeFile.path, fileResult: composeFile.result, health },
     phoenixDir: PHOENIX_DIR,
     env: { path: ".env", result: envResult, keysPresent: phoenixEnvPresence(envNext) },
     envExample: { path: ".env.example", result: example.result },
@@ -1039,9 +905,17 @@ export async function apply({ root, tool, run = tryRun, skipDocker = false, fetc
   };
 }
 
-export async function reset({ root, tool = null, dropData = false, run = tryRun, skipDocker = false }) {
+export async function reset({ root, tool = null, dropData = false, killImpl }) {
   if (tool) requireTool(tool, "reset");
   const warnings = [];
+  const proc = processStatus(root, { killImpl });
+  if (dropData && !tool && proc.alive) {
+    throw new SetupPhoenixError(
+      `Phoenix sigue en marcha (PID ${proc.pid}): no se ha cambiado nada. Páralo con /stop-phoenix y repite reset --drop-data.`,
+      3,
+    );
+  }
+  if (proc.alive) warnings.push(`Phoenix sigue en marcha (PID ${proc.pid}): reset no lo para. Usa /stop-phoenix.`);
   const state = loadState(root);
   const tools = tool ? [tool] : PHOENIX_TOOLS;
   const hooks = {};
@@ -1052,24 +926,19 @@ export async function reset({ root, tool = null, dropData = false, run = tryRun,
     if (removed.sandbox) sandbox[t] = removed.sandbox;
   }
 
-  // Con --tool solo se quita ese adaptador: la variable, el compose y los datos siguen.
+  // Con --tool solo se quita ese adaptador: la variable y los datos siguen.
   if (tool) {
     if (state) {
       const next = { ...state, sandbox: { ...(state.sandbox ?? {}) }, files: { ...(state.files ?? {}) } };
       delete next.sandbox[tool];
       saveState(root, next);
     }
-    return { tool, hooks, sandbox, env: { removed: [] }, compose: { result: "skipped" }, data: { dropped: false }, warnings };
+    return { tool, hooks, sandbox, env: { removed: [] }, data: { dropped: false }, warnings };
   }
 
   const envPath = join(root, ".env");
   const envRemoved = removeEnvKeys(readText(envPath), [COLLECTOR_ENV_KEY]);
   if (envRemoved.text !== null) writeAtomic(envPath, envRemoved.text);
-
-  let compose = { result: "skipped" };
-  if (!skipDocker && existsSync(join(root, PHOENIX_DIR, "docker-compose.yml"))) {
-    compose = await composeDown(root, run, { volumes: dropData });
-  }
 
   let data = { dropped: false };
   if (dropData) {
@@ -1080,7 +949,7 @@ export async function reset({ root, tool = null, dropData = false, run = tryRun,
     }
     data = { dropped: true, path: `${PHOENIX_DIR}/` };
   } else if (state) {
-    // Quita el estado de apply pero conserva datos y compose.
+    // Quita el estado de apply pero conserva los datos.
     rmSync(join(root, PHOENIX_DIR, STATE_FILE), { force: true });
   }
 
@@ -1092,7 +961,6 @@ export async function reset({ root, tool = null, dropData = false, run = tryRun,
       codex: sandbox.codex ?? { result: "missing" },
     },
     env: { removed: envRemoved.removed },
-    compose,
     data,
     warnings,
   };
@@ -1108,9 +976,9 @@ export async function run(argv) {
   const root = await resolveRoot(opts);
   if (opts.command === "detect") return JSON.stringify(await detect({ root, tool: opts.tool }), null, 2);
   if (opts.command === "reset") {
-    return JSON.stringify(await reset({ root, tool: opts.tool, dropData: opts.dropData, skipDocker: opts.skipDocker }), null, 2);
+    return JSON.stringify(await reset({ root, tool: opts.tool, dropData: opts.dropData }), null, 2);
   }
-  return JSON.stringify(await apply({ root, tool: opts.tool, skipDocker: opts.skipDocker }), null, 2);
+  return JSON.stringify(await apply({ root, tool: opts.tool }), null, 2);
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

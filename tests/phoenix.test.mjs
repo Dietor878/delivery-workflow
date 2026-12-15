@@ -1,4 +1,4 @@
-// Phoenix: protobuf contra la referencia, contrato del compose, plugin de OpenCode, lector de spans y eval.
+// Phoenix: protobuf contra la referencia, proceso de Phoenix, plugin de OpenCode, lector de spans y eval.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -15,12 +15,26 @@ import { mapClaudePayload } from "../.apm/skills/setup-phoenix/scripts/telemetry
 import { mapCursorPayload } from "../.apm/skills/setup-phoenix/scripts/telemetry/adapters/cursor.mjs";
 import { mapCodexPayload } from "../.apm/skills/setup-phoenix/scripts/telemetry/adapters/codex.mjs";
 import {
-  COMPOSE_TEMPLATE,
   buildClaudeHooks,
   buildCodexHooks,
   buildCursorHooks,
-  composeStatus,
 } from "../.apm/skills/setup-phoenix/scripts/setup-phoenix.mjs";
+import {
+  PHOENIX_BIND_HOST,
+  PHOENIX_GRPC_PORT,
+  PHOENIX_PACKAGE,
+  PHOENIX_PORT,
+  PID_FILE,
+  UV_INSTALL,
+  checkHealth,
+  checkUv,
+  isAlive,
+  phoenixServeCommand,
+  phoenixServeEnv,
+  processStatus,
+  readPid,
+  waitForHealth,
+} from "../.apm/skills/setup-phoenix/scripts/phoenix-process.mjs";
 import {
   DATASETS_DIR,
   EvalPhoenixError,
@@ -128,42 +142,65 @@ test("el codificador valida los identificadores y serializa varints", () => {
   assert.equal(encodeTraceRequest({ resourceSpans: [] }).length, 0);
 });
 
-// --- Compose ---
+// --- Proceso de Phoenix ---
 
-test("el compose cumple el contrato", () => {
-  const text = readFileSync(COMPOSE_TEMPLATE, "utf8");
-  // Una sola imagen, con versión exacta y digest.
-  const images = [...text.matchAll(/^\s+image:\s*(\S+)/gm)].map((m) => m[1]);
-  assert.deepEqual(images.length, 1);
-  assert.match(images[0], /^docker\.io\/arizephoenix\/phoenix:version-23\.0\.0@sha256:[0-9a-f]{64}$/);
-  assert.doesNotMatch(text, /latest/);
-  // Puerto 6006 solo en 127.0.0.1; el 4317 (gRPC) no se publica.
-  const ports = [...text.matchAll(/^\s+-\s*(\d[\d.:]*)\s*$/gm)].map((m) => m[1]);
-  assert.deepEqual(ports, ["127.0.0.1:6006:6006"]);
-  const sinComentarios = text.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
-  assert.doesNotMatch(sinComentarios, /4317/, "el puerto gRPC no se publica");
-  // Autenticación y analítica apagadas; datos en ./data.
-  assert.match(text, /PHOENIX_ENABLE_AUTH:\s*"false"/);
-  assert.match(text, /PHOENIX_TELEMETRY_ENABLED:\s*"false"/);
-  assert.match(text, /PHOENIX_WORKING_DIR:\s*\/phoenix-data/);
-  assert.match(text, /-\s*\.\/data:\/phoenix-data/);
-  assert.match(text, /restart:\s*unless-stopped/);
-  // La retención de 30 días es documental: el compose no fija ninguna variable de retención.
-  assert.doesNotMatch(sinComentarios, /RETENTION/i);
-  assert.doesNotMatch(text, /^\s+-\s*3000:3000/m);
+test("el proceso de Phoenix cumple el contrato de RF-12", () => {
+  const env = phoenixServeEnv("/proyecto", { PHOENIX_ENABLE_AUTH: "true", PHOENIX_HOST: "0.0.0.0", PHOENIX_PORT: "9999", OTRA: "x" });
+  assert.equal(PHOENIX_PACKAGE, "arize-phoenix==23.0.0");
+  assert.deepEqual(phoenixServeCommand(), { command: "uvx", args: ["arize-phoenix==23.0.0", "serve"] });
+  assert.equal(env.PHOENIX_HOST, "127.0.0.1");
+  assert.equal(env.PHOENIX_PORT, "6006");
+  assert.equal(env.PHOENIX_ENABLE_AUTH, "false");
+  assert.equal(env.PHOENIX_TELEMETRY_ENABLED, "false");
+  assert.equal(env.PHOENIX_ALLOW_EXTERNAL_RESOURCES, "false");
+  assert.equal(env.PHOENIX_WORKING_DIR, join("/proyecto", ".phoenix", "data"));
+  assert.equal(env.OTRA, "x", "el resto del entorno se hereda");
+  assert.ok(!Object.keys(env).some((k) => /RETENTION/i.test(k)), "la retención es documental: no se fija");
+  assert.equal(PHOENIX_BIND_HOST, "127.0.0.1");
+  assert.equal(PHOENIX_PORT, 6006);
+  assert.equal(PHOENIX_GRPC_PORT, 4317);
 });
 
-test("composeStatus entiende array JSON de docker compose", async () => {
+test("isAlive, readPid y processStatus leen el PID guardado", () => {
   const dir = project();
+  assert.equal(readPid(dir), null);
   mkdirSync(join(dir, ".phoenix"), { recursive: true });
-  writeFileSync(join(dir, ".phoenix", "docker-compose.yml"), "services: {}\n");
-  const run = async () => ({ ok: true, out: JSON.stringify([{ Name: "x", State: "running", Status: "Up", Health: "healthy" }]) });
-  const status = await composeStatus(dir, run);
-  assert.equal(status.running, true);
-  const stopped = await composeStatus(dir, async () => ({ ok: true, out: JSON.stringify({ State: "exited" }) }));
-  assert.equal(stopped.running, false);
-  const sinCompose = await composeStatus(project(), run);
-  assert.equal(sinCompose.exists, false);
+  const pidFile = join(dir, PID_FILE);
+  for (const [text, expected] of [["123\n", { pid: 123 }], ["0\n", { invalid: true }], ["-4\n", { invalid: true }], ["12 34\n", { invalid: true }], ["abc", { invalid: true }], ["", { invalid: true }]]) {
+    writeFileSync(pidFile, text);
+    assert.deepEqual(readPid(dir), expected, JSON.stringify(text));
+  }
+  writeFileSync(pidFile, "123\n");
+  const targets = [];
+  assert.equal(isAlive(123, (target, signal) => targets.push([target, signal])), true);
+  assert.deepEqual(targets, [[process.platform === "win32" ? 123 : -123, 0]], "la señal 0 va al grupo");
+  assert.equal(isAlive(123, () => { throw Object.assign(new Error("sin permiso"), { code: "EPERM" }); }), true, "EPERM cuenta como vivo");
+  assert.equal(isAlive(123, () => { throw Object.assign(new Error("no existe"), { code: "ESRCH" }); }), false);
+  assert.deepEqual(processStatus(dir, { killImpl: () => true }), { pidFile: PID_FILE, pid: 123, alive: true });
+  assert.deepEqual(processStatus(project(), { killImpl: () => true }), { pidFile: PID_FILE, pid: null, alive: false });
+});
+
+test("checkUv usa uv --version y da la orden de instalación sin ejecutarla", async () => {
+  const calls = [];
+  const ok = await checkUv(async (cmd, args) => (calls.push([cmd, args]), { ok: true, out: "uv 0.5.1" }));
+  assert.deepEqual(calls, [["uv", ["--version"]]]);
+  assert.deepEqual(ok, { ok: true, version: "0.5.1", detail: "uv uv 0.5.1", install: null });
+  const missing = await checkUv(async () => ({ ok: false, out: "", missing: true }));
+  assert.equal(missing.ok, false);
+  assert.equal(missing.install, UV_INSTALL);
+});
+
+test("checkHealth y waitForHealth consultan /healthz", async () => {
+  const urls = [];
+  const res = await checkHealth("http://127.0.0.1:6006/", { fetchImpl: async (url) => (urls.push(url), { ok: true, status: 200 }) });
+  assert.deepEqual(urls, ["http://127.0.0.1:6006/healthz"]);
+  assert.equal(res.ok, true);
+  const down = await checkHealth(undefined, { fetchImpl: async () => { throw new TypeError("fetch failed"); } });
+  assert.deepEqual([down.ok, down.status, down.reason], [false, null, "TypeError"]);
+  let n = 0;
+  const waited = await waitForHealth(undefined, { fetchImpl: async () => ({ ok: ++n >= 3, status: 200 }), attempts: 5, sleep: async () => {} });
+  assert.equal(waited.ok, true);
+  assert.equal(n, 3);
 });
 
 test("hooks generados apuntan a la skill setup-phoenix y registran los eventos del ciclo", () => {
@@ -234,9 +271,17 @@ test("los eventos de uso de OpenCode no aportan tokens al span", () => {
     });
     assert.equal(mapped.inputTokens, null);
     assert.equal(mapped.outputTokens, null);
+    assert.equal(mapped.reasoningTokens, null);
+    assert.equal(mapped.cacheReadTokens, null);
+    assert.equal(mapped.cacheWriteTokens, null);
     assert.equal(mapped.cost, null);
+    // Escenario 36: el plugin no guarda en el evento el uso acumulado de la sesión ni su coste.
+    assert.ok(!("cumulativeUsage" in mapped), "sin cumulativeUsage en el evento");
+    assert.ok(!("cumulativeUsage" in (mapped.metadata ?? {})), "sin cumulativeUsage en metadata");
+    assert.equal(mapped.metadata, undefined, "sin metadata");
+    assert.doesNotMatch(JSON.stringify(mapped), /cumulativeUsage/);
     const attrs = attrsOf(buildOtlpExport(mapped, {}).resourceSpans[0].scopeSpans[0].spans[0]);
-    assert.ok(!Object.keys(attrs).some((k) => k.startsWith("gen_ai.usage.")));
+    assert.ok(!Object.keys(attrs).some((k) => k.startsWith("gen_ai.usage.") || /cost|cumulative/i.test(k)));
   }
 });
 

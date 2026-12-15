@@ -72,7 +72,7 @@
         "inHookPayload": "partial",
         "sources": [
           "PostToolUse matcher Agent → tool_response.usage / totalTokens (foreground completed)",
-          "transcript_path / agent_transcript_path → suma incremental de message.usage en líneas assistant (claude-transcript-usage.mjs)",
+          "transcript_path en Stop, StopFailure, SessionEnd y PostToolUse; en SubagentStop, solo agent_transcript_path → suma incremental de message.usage en líneas assistant, con offsets en .phoenix/transcript-offsets/ (claude-transcript-usage.mjs)",
           "OTEL nativo (métricas/logs/traces beta) si CLAUDE_CODE_ENABLE_TELEMETRY=1 — fuera del path primario"
         ],
         "absentOn": ["SubagentStop (sin contadores de tokens en el schema de hooks)"]

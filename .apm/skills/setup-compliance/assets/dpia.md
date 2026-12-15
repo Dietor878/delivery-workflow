@@ -57,14 +57,14 @@ Fuente: <ruta del fichero o entrevista (AAAA-MM-DD)>
 
 ## Registro local de trazas
 
-<!-- Solo si el proyecto declara o activa el monitoreo local (p. ej. Phoenix con `setup-phoenix`): describe qué trazas se guardan en local, dónde (`.phoenix/`), cuánto tiempo se conservan (política documentada de 30 días, sin purga automática) y quién puede verlas. Con Phoenix, cita sus dos límites conocidos: no tiene autenticación y solo se accede desde `127.0.0.1`, y su licencia es Elastic 2.0. Cita la fuente que detectó `traceMonitoring` sin copiar secretos. Es una descripción para revisar: no afirmes conformidad legal. Si no hay monitoreo local, deja el hueco. -->
+<!-- Solo si el proyecto declara o activa el monitoreo local (p. ej. Phoenix con `setup-phoenix`): describe qué trazas se guardan en local, dónde (`.phoenix/`), cuánto tiempo se conservan (política documentada de 30 días, sin purga automática) y quién puede verlas. Con Phoenix, cita sus límites conocidos: no tiene autenticación y solo se accede desde `127.0.0.1`, su licencia es Elastic 2.0 y la primera ejecución descarga el paquete de PyPI. Cita la fuente que detectó `traceMonitoring` sin copiar secretos. Es una descripción para revisar: no afirmes conformidad legal. Si no hay monitoreo local, deja el hueco. -->
 
 - **Monitoreo local de trazas:**
 - **Dónde se guardan:**
 - **Retención documentada:**
 - **Ámbito y acceso:**
 
-Fuente: <fuente de traceMonitoring, p. ej. .env, .phoenix/, .env.example o entrevista (AAAA-MM-DD)>
+Fuente: <fuente de traceMonitoring, p. ej. .env, .phoenix/data, .env.example, docs/PHOENIX.md o entrevista (AAAA-MM-DD)>
 
 > **Hueco:** <qué falta>
 
