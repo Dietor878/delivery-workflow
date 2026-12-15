@@ -715,13 +715,20 @@ export function planChoices({ profiles, tool, detection, saved: stored, manual =
   const proposal = Object.fromEntries(proposeAll(profiles, tool, pool).map((p) => [p.agent, p.model]));
   const choices = {};
   const source = {};
+  // Los agentes cuyo modelo guardado espera la base de su proveedor: se conserva guardado para cuando se declare.
+  const held = [];
   for (const agent of Object.keys(profiles.agents)) {
     if (saved && agent in saved) {
       const keep = saved[agent];
       if (keep !== null && blocked(keep)) {
         choices[agent] = proposal[agent];
         source[agent] = "reemplazado";
-        notes.push(`«${keep}» (${agent}) está guardado, pero su proveedor no tiene base de transferencia declarada: se usa ${proposal[agent] ?? "el del chat"}.`);
+        if (basisOf(keep)) {
+          notes.push(`«${keep}» (${agent}) está guardado, pero su proveedor no tiene base de transferencia declarada: se usa ${proposal[agent] ?? "el del chat"}.`);
+        } else {
+          held.push(agent);
+          notes.push(`«${keep}» (${agent}) se conserva guardado hasta declarar la base de transferencia de su proveedor: mientras, se usa ${proposal[agent] ?? "el del chat"}.`);
+        }
       } else if (keep !== null && known && !ids.has(keep) && manual.includes(agent)) {
         choices[agent] = keep;
         source[agent] = "guardado";
@@ -807,7 +814,7 @@ export function planChoices({ profiles, tool, detection, saved: stored, manual =
         : "El orquestador sigue con el modelo del chat: algún agente no lleva modelo y heredaría el del orquestador.",
     );
   }
-  return { choices, source, notes, awaiting, efforts, skills };
+  return { choices, source, notes, awaiting, held, efforts, skills };
 }
 
 // El modelo propuesto para el orquestador (la skill delivery-workflow). La persona lo ve en la tabla y decide con
@@ -1038,7 +1045,7 @@ async function applyOne({ profiles, root, tool, state, opts, runner }) {
     if (!who) throw new ConfigureModelsError("--basis pide saber de qué proveedor: añade --provider nombre.", 2);
     records[who] = { basis: opts.basis, ...(opts.source ? { source: opts.source } : {}), date: new Date().toISOString().slice(0, 10) };
   }
-  const { choices, source, notes, awaiting, efforts, skills } = planChoices({ profiles, tool, detection, saved, manual: wasManual, overrides: opts.set, provider, transfers: records, savedSkills: state.tools[tool]?.skills ?? {} });
+  const { choices, source, notes, awaiting, held, efforts, skills } = planChoices({ profiles, tool, detection, saved, manual: wasManual, overrides: opts.set, provider, transfers: records, savedSkills: state.tools[tool]?.skills ?? {} });
   // La elección de la persona sobre el orquestador se guarda; la propuesta, no.
   const chosenSkills = Object.fromEntries(Object.entries(skills).filter(([, s]) => s.source !== "propuesta").map(([skill, s]) => [skill, s.chosen]));
   const stripped = agentsWithSkills({ profiles, root, tool });
@@ -1046,7 +1053,9 @@ async function applyOne({ profiles, root, tool, state, opts, runner }) {
   const skillFiles = applyToSkills({ profiles, root, tool, skills });
   if (stripped.length) notes.push(`Se ha quitado «skills:» de ${stripped.length} agentes de ${profiles.tools[tool].name}: cada uno carga sus skills al usarlas.`);
   // Sin modelo propuesto no se guarda nada: «no había qué proponer» no es «elegí heredar» (eso es --set x=inherit).
-  const keep = Object.keys(choices).filter((a) => choices[a] !== null || !["propuesta", "reemplazado"].includes(source[a]));
+  // Lo guardado que espera la base de su proveedor sí se guarda, tal como estaba.
+  const keep = Object.keys(choices).filter((a) => held.includes(a) || choices[a] !== null || !["propuesta", "reemplazado"].includes(source[a]));
+  const kept = (a) => (held.includes(a) ? saved[a] : choices[a]);
   // En opencode aplicar hace algo aunque no haya modelos (quita «skills:»): se anota, sin elecciones, para que
   // check-status no diga «sin configurar» y el proveedor elegido no se pierda.
   const applied = profiles.tools[tool].stripSkills && files.some((f) => f.result !== "ausente");
@@ -1054,8 +1063,8 @@ async function applyOne({ profiles, root, tool, state, opts, runner }) {
   if (keep.length === 0 && !applied && awaiting.length === 0) delete state.tools[tool];
   else {
     state.tools[tool] = {
-      agents: Object.fromEntries(keep.map((a) => [a, choices[a]])),
-      manual: keep.filter((a) => choices[a] !== null && (source[a] === "manual" || (source[a] === "guardado" && wasManual.includes(a)))),
+      agents: Object.fromEntries(keep.map((a) => [a, kept(a)])),
+      manual: keep.filter((a) => kept(a) !== null && (source[a] === "manual" || ((source[a] === "guardado" || held.includes(a)) && wasManual.includes(a)))),
       // Si esta vez no se pudo detectar, se conserva el proveedor elegido antes.
       ...(detection.provider ?? state.tools[tool]?.provider ? { provider: detection.provider ?? state.tools[tool].provider } : {}),
       ...(Object.keys(chosenSkills).length ? { skills: chosenSkills } : {}),
@@ -1177,11 +1186,17 @@ export function statusLine({ profiles, root, tool: activeOnly, env = process.env
     }
     any = true;
     const names = Object.keys(profiles.agents);
+    // Un modelo guardado cuyo proveedor espera su base no se escribe en el agente: sin modelo, el agente está al día.
+    const expected = (agent) => {
+      const model = saved[agent] ?? null;
+      const who = model ? providerFor(profiles, tool, model) : null;
+      return who && !state.transfers?.[tool]?.[who] ? null : model;
+    };
     let match = 0;
     for (const agent of names) {
       const file = agentPath(profiles, root, tool, agent);
       try {
-        if ((getModel(readFileSync(file, "utf8"), profiles.tools[tool].extension) ?? null) === (saved[agent] ?? null)) match++;
+        if ((getModel(readFileSync(file, "utf8"), profiles.tools[tool].extension) ?? null) === expected(agent)) match++;
       } catch {
         /* archivo ausente o ilegible: no coincide */
       }
