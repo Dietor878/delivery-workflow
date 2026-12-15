@@ -9,7 +9,7 @@ El paquete instala dos hooks de git que comprueban cada commit antes de crearlo.
 
 ## Instalarlos
 
-`/delivery-workflow` los instala solo cuando `/check-status` dice `Hooks de git: faltan`. A mano, desde la raíz del proyecto:
+`/delivery-workflow` los instala solo cuando `/check-status` dice `Hooks de git: faltan` o `desactualizados`. A mano, desde la raíz del proyecto:
 
 ```bash
 bash .claude/skills/commit-changes/scripts/install-git-hooks.sh
@@ -36,6 +36,7 @@ En los dos casos escribe la línea que hay que añadir al hook existente. Esa l�
 | --- | --- |
 | `instalados` | Los dos hooks son del paquete o ya llaman al del paquete. |
 | `faltan` | Falta `commit-msg` o `pre-commit`. |
+| `desactualizados` | Un hook del paquete ya no coincide con el actual, o perdió el permiso de ejecución. Lanzar el script lo reescribe. |
 | `otro gestor` | `core.hooksPath` o un hook propio, sin la línea de encadenado. No bloquea. |
 | `no se pudo comprobar` | Falta la skill `commit-changes` o `install-git-hooks.sh --status` falla. No bloquea. |
 

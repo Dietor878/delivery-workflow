@@ -1295,6 +1295,18 @@ check "install-git-hooks otra vez dice que ya está instalado" bash -c '[[ $(gre
 check "check-status dice Hooks de git: instalados después" test "$(hooks_status)" = "Hooks de git: instalados"
 check "install-git-hooks no deja temporales en la carpeta de hooks" bash -c '! ls .git/hooks | grep -v "\.sample$" | grep -qE "^(commit-msg|pre-commit)\."'
 
+# Un hook del paquete que ya no coincide con el actual: --status lo dice y la instalación lo reescribe.
+hooks_current=$(cat .git/hooks/commit-msg)
+printf '# versión antigua\n' >>.git/hooks/commit-msg
+check "--status dice desactualizados con un hook del paquete distinto del actual" test "$(bash "$hooks_installer" --status)" = desactualizados
+check "check-status dice Hooks de git: desactualizados" test "$(hooks_status)" = "Hooks de git: desactualizados"
+check "la instalación reescribe el hook desactualizado" bash -c "bash '$hooks_installer' | grep -q '^commit-msg: actualizado' && test \"\$(cat .git/hooks/commit-msg)\" = \"\$1\"" _ "$hooks_current"
+check "tras reescribirlo, --status dice instalados" test "$(bash "$hooks_installer" --status)" = instalados
+chmod -x .git/hooks/pre-commit
+check "un hook del paquete sin permiso de ejecución está desactualizado" test "$(bash "$hooks_installer" --status)" = desactualizados
+bash "$hooks_installer" >/dev/null
+check "la instalación devuelve el permiso de ejecución" test -x .git/hooks/pre-commit
+
 # Paso 2: el mensaje.
 check "commit-msg rechaza un mensaje mal formado" bash -c "! git commit -q --allow-empty -m 'Arreglo cosas.' 2>/dev/null"
 bad_commit=$(git commit -q --allow-empty -m "Arreglo cosas." 2>&1)

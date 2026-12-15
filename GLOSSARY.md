@@ -166,7 +166,7 @@ Un conjunto pequeño de ficheros nombrados que se guarda en un solo commit.
 _Evitar_: cambio, parte, chunk
 
 **Hooks de git**:
-Los hooks `commit-msg` y `pre-commit` que instala `install-git-hooks.sh` de `commit-changes`. Comprueban el mensaje de cada commit y rechazan un `.env` preparado, lo cree el agente, la persona o cualquier herramienta. `check-status` dice si están `instalados`, si `faltan` o si hay `otro gestor`.
+Los hooks `commit-msg` y `pre-commit` que instala `install-git-hooks.sh` de `commit-changes`. Comprueban el mensaje de cada commit y rechazan un `.env` preparado, lo cree el agente, la persona o cualquier herramienta. `check-status` dice si están `instalados`, si `faltan`, si están `desactualizados` o si hay `otro gestor`.
 _Evitar_: git hooks, ganchos
 
 **Rama base**:

@@ -4,11 +4,11 @@
 #   pre-commit  rechaza cualquier fichero preparado que se llame .env, en cualquier carpeta.
 # Los hooks llaman a check-commit.sh de la skill instalada, no a una copia, y los marca la línea 2 de cada uno.
 # No pisa nada: con core.hooksPath, o con un hook propio, no escribe y dice qué línea añadir.
-# Es idempotente: lanzarlo otra vez no cambia nada.
+# Es idempotente: lanzarlo otra vez no cambia nada. Un hook del paquete que ya no coincide con el actual se reescribe.
 #
 # Uso:
 #   install-git-hooks.sh                     instala los hooks que faltan
-#   install-git-hooks.sh --status            escribe instalados, faltan u otro gestor
+#   install-git-hooks.sh --status            escribe instalados, faltan, desactualizados u otro gestor
 #   install-git-hooks.sh --run HOOK [ARG...] ejecuta el hook del paquete (commit-msg o pre-commit); es la línea de encadenado
 #
 # Códigos de salida:
@@ -129,13 +129,13 @@ else
   dir="${common}/hooks"
 fi
 
-# own: es el del paquete. chained: un hook ajeno ya llama al del paquete. foreign: otro hook. missing: no hay.
+# own: es el del paquete. outdated: del paquete, pero distinto del actual. chained: un hook ajeno ya llama al del paquete. foreign: otro hook. missing: no hay.
 hook_state() {
   local file="${dir}/$1"
   if [[ ! -f "$file" ]]; then
     echo missing
   elif [[ "$(sed -n 2p "$file")" == "$marker" ]]; then
-    echo own
+    [[ -x "$file" && "$(cat "$file")" == "$(hook_body "$1")" ]] && echo own || echo outdated
   elif grep -qF "$marker" "$file"; then
     echo chained
   else
@@ -146,16 +146,20 @@ hook_state() {
 if [[ "$mode" == status ]]; then
   missing=no
   foreign=no
+  outdated=no
   for name in "${hooks[@]}"; do
     case "$(hook_state "$name")" in
       missing) missing=yes ;;
       foreign) foreign=yes ;;
+      outdated) outdated=yes ;;
     esac
   done
   if [[ -n "$custom" ]]; then
     [[ "$missing" == no && "$foreign" == no ]] && echo instalados || echo "otro gestor"
   elif [[ "$missing" == yes ]]; then
     echo faltan
+  elif [[ "$outdated" == yes ]]; then
+    echo desactualizados
   elif [[ "$foreign" == yes ]]; then
     echo "otro gestor"
   else
@@ -190,7 +194,8 @@ mkdir -p "$dir" || {
 
 for name in "${hooks[@]}"; do
   file="${dir}/${name}"
-  case "$(hook_state "$name")" in
+  state=$(hook_state "$name")
+  case "$state" in
     chained)
       echo "${name}: ya llama al del paquete; no cambia."
       continue
@@ -213,5 +218,9 @@ for name in "${hooks[@]}"; do
   printf '%s\n' "$body" >"$tmp"
   chmod 755 "$tmp"
   mv "$tmp" "$file"
-  echo "${name}: instalado en ${file}."
+  if [[ "$state" == outdated ]]; then
+    echo "${name}: actualizado en ${file}."
+  else
+    echo "${name}: instalado en ${file}."
+  fi
 done
