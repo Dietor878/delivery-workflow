@@ -122,7 +122,8 @@ test("cada_hook_se_registra_en_su_herramienta", () => {
   assert.equal(cursor.hooks.preToolUse[0].command, "node ./scripts/rules-guard-cursor.mjs");
   assert.equal(cursor.hooks.preToolUse[0].timeout, 10);
   assert.equal("failClosed" in cursor.hooks.preToolUse[0], false);
-  assert.deepEqual(Object.keys(cursor.hooks), ["preToolUse"]);
+  assert.deepEqual(Object.keys(cursor.hooks).sort(), ["beforeReadFile", "preToolUse"]);
+  assert.deepEqual(cursor.hooks.beforeReadFile, [{ command: "node ./scripts/rules-guard-cursor.mjs", timeout: 10 }]);
 
   const codex = JSON.parse(readFileSync(join(root, "rules-guard-codex/.apm/hooks/rules-guard.json"), "utf8"));
   assert.deepEqual(Object.keys(codex.hooks), ["PreToolUse"]);

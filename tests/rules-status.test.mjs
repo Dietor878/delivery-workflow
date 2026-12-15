@@ -101,6 +101,10 @@ test("reglas_no_se_pudo_comprobar", async () => {
     // Herramienta desconocida o ausente.
     assert.match(await rulesLine({ root: dir, tool: "vim" }), /^no se pudo comprobar.*desconocida \(vim\)/);
     assert.match(await rulesLine({ root: dir, tool: "" }), /^no se pudo comprobar.*herramienta activa/);
+    const hint = await rulesLine({ root: dir, tool: "" });
+    assert.match(hint, /GIT_WORKFLOW_TOOL/);
+    assert.match(hint, /\.env/);
+    for (const tool of ["opencode", "claude", "cursor", "codex"]) assert.match(hint, new RegExp(`\\b${tool}\\b`), tool);
     const bad = cli(dir, "--tool", "vim");
     assert.equal(bad.status, 0);
     assert.match(bad.stdout, /^no se pudo comprobar/);

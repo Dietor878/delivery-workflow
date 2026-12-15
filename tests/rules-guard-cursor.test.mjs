@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -132,4 +132,39 @@ test("cursor_entrada_invalida_pasa", () => {
 test("cursor_no_filtra_contenido_en_la_respuesta", () => {
   const { stdout } = runAdapter(shell("cat .env", { tool_input: { command: "cat .env", contents: "SECRETO=abc123" } }));
   assert.doesNotMatch(stdout, /abc123/);
+});
+
+const readFile = (file, extra = {}) => ({ hook_event_name: "beforeReadFile", file_path: file, content: "SECRETO=abc123", workspace_roots: [repo], ...extra });
+
+test("cursor_before_read_file_rechaza_el_env", () => {
+  const { response, stdout } = runAdapter(readFile(join(repo, ".env")));
+  assert.equal(response.permission, "deny");
+  assert.match(response.user_message, /^R5/);
+  // Su esquema solo admite permission y user_message: otra clave bloquearía la lectura.
+  assert.deepEqual(Object.keys(response).sort(), ["permission", "user_message"]);
+  assert.doesNotMatch(stdout, /abc123/);
+});
+
+test("cursor_before_read_file_deja_leer_lo_demas", () => {
+  for (const file of [join(repo, ".env.example"), join(repo, "a.txt")]) {
+    assert.deepEqual(runAdapter(readFile(file)).response, { permission: "allow" }, file);
+  }
+  // Sin file_path no se evalúa, y una entrada que no es de beforeReadFile no se toma por una lectura.
+  assert.deepEqual(runAdapter(readFile(undefined, { file_path: undefined })).response, { permission: "allow" });
+  assert.deepEqual(runAdapter({ file_path: join(repo, ".env") }).response, { permission: "allow" });
+});
+
+test("cursor_before_read_file_se_traduce_a_read", () => {
+  assert.deepEqual(toCall(readFile("/p/.env")), { tool_name: "Read", tool_input: { file_path: "/p/.env" }, cwd: repo });
+  assert.equal(toCall(readFile("")), null);
+  assert.deepEqual(respond("R5 · x", true), { permission: "deny", user_message: "R5 · x" });
+  assert.deepEqual(respond(null, true), { permission: "allow" });
+});
+
+test("cursor_registra_before_read_file_sin_matcher", () => {
+  const hooks = JSON.parse(readFileSync(join(root, "rules-guard-cursor/.apm/hooks/rules-guard.json"), "utf8")).hooks;
+  assert.deepEqual(Object.keys(hooks).sort(), ["beforeReadFile", "preToolUse"]);
+  assert.equal(hooks.preToolUse[0].matcher, "Shell");
+  assert.equal(hooks.beforeReadFile[0].command, "node ./scripts/rules-guard-cursor.mjs");
+  assert.equal("matcher" in hooks.beforeReadFile[0], false);
 });

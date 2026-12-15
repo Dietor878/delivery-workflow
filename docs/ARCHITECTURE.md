@@ -100,7 +100,7 @@ Ruta: `.apm/`. Skills, agentes y sus scripts, que `apm install` copia a la herra
 | `.apm/skills/setup-phoenix/assets/opencode-plugin/index.ts` | Integración | Plantilla del plugin que `apply` copia a `.opencode/plugins/delivery-workflow-phoenix/`; API V2 `Plugin.define`. |
 | `apm.yml` | Manifiesto | Versión, destinos y MCP. |
 | `rules-guard-claude/.apm/hooks/*.json` | Registro del hook | Formato de hooks de Claude Code. APM reescribe la ruta del script a `.claude/hooks/rules-guard-claude/scripts/` y copia la carpeta `scripts/` entera. |
-| `rules-guard-cursor/.apm/hooks/*.json`, `rules-guard-codex/.apm/hooks/*.json` | Registro del hook | Formato de hooks de Cursor (`preToolUse`) y de Codex (`PreToolUse`). APM reescribe la ruta del script a `.cursor/hooks/<paquete>/scripts/` o `.codex/hooks/<paquete>/scripts/` y copia la carpeta `scripts/` entera. |
+| `rules-guard-cursor/.apm/hooks/*.json`, `rules-guard-codex/.apm/hooks/*.json` | Registro del hook | Formato de hooks de Cursor (`preToolUse` y `beforeReadFile`) y de Codex (`PreToolUse`). APM reescribe la ruta del script a `.cursor/hooks/<paquete>/scripts/` o `.codex/hooks/<paquete>/scripts/` y copia la carpeta `scripts/` entera. |
 | `.apm/skills/setup-rules-guard/assets/opencode-plugin/index.ts` | Integración | Plantilla del plugin que `apply` copia a `.opencode/plugins/delivery-workflow-rules-guard/`; exporta `{ id, setup }`, la forma que acepta `Plugin.define` de la API V2. |
 
 ### Intensidad y organización

@@ -49,7 +49,9 @@ async function opencodeLine(root) {
 /** Texto de la línea `Reglas:` sin el prefijo. Nunca lanza. */
 export async function rulesLine({ root, tool }) {
   try {
-    if (!tool) return "no se pudo comprobar: no se conoce la herramienta activa.";
+    if (!tool) {
+      return "no se pudo comprobar: no se conoce la herramienta activa. Fija GIT_WORKFLOW_TOOL en el .env o en el entorno, con opencode, claude, cursor o codex.";
+    }
     if (tool === "opencode") return await opencodeLine(root);
     const spec = FILE_TOOLS[tool];
     if (!spec) return `no se pudo comprobar: herramienta desconocida (${tool}).`;
