@@ -19,6 +19,7 @@ Vocabulario y modos: [GLOSSARY.md](GLOSSARY.md).
 - APM y Node 24 o superior. En GitHub, además, [GitHub CLI](https://cli.github.com) (`gh`), que no necesita sesión.
 - Agente: opencode 2.4.3 o superior, Claude Code, Cursor o Codex.
 - `.env` en la raíz con el token del forge ([instalación](docs/INSTALLATION.md)). Sin eso, el flujo no arranca.
+- [Hook de reglas](docs/RULES-GUARD.md) activo en tu agente (sin force push, sin `.env`, sin merge por el modelo). Se configura una vez por persona, máquina y herramienta: con `apm install` en Claude Code, Cursor y Codex, y con `/setup-rules-guard apply` en opencode. `/check-status` dice en `Reglas:` si falta, y el orquestador no arranca el ciclo hasta que esté. En Codex, el proyecto además tiene que ser de confianza, y eso no se comprueba.
 
 ## Inicio rápido
 
@@ -61,7 +62,6 @@ Tras instalar, mejora el resultado:
 | `/setup-phoenix`, `/start-phoenix`, `/stop-phoenix`, `/report-feedback` | [docs/PHOENIX.md](docs/PHOENIX.md) |
 | Avisos de PR en Discord | [docs/DISCORD-PR-NOTIFICATIONS.md](docs/DISCORD-PR-NOTIFICATIONS.md) |
 | `/setup-sonarqube` (SonarQube local, opt-in) | Detalle en la skill: [`.apm/skills/setup-sonarqube/SKILL.md`](.apm/skills/setup-sonarqube/SKILL.md) |
-| Hook de reglas en Claude Code (sin force push, sin `.env`, sin merge por el modelo) | [docs/RULES-GUARD.md](docs/RULES-GUARD.md) |
 
 En opencode 2.x, reinicia opencode después de `apm install` o de `/setup-docs-rag` para que cargue los MCP nuevos.
 

@@ -77,18 +77,18 @@ Ruta: `.apm/`. Skills, agentes y sus scripts, que `apm install` copia a la herra
 | Servicios (SonarQube) | `.apm/skills/setup-sonarqube/scripts/setup-sonarqube.mjs` | `detect` / `apply` / `reset` / `analyze`: plantillas con marca y hash, secreto `SONAR_TOKEN` en el `.env` y análisis por compose del scanner contra el servidor local. Sin forge. Ligera. |
 | Shared (Phoenix) | `.apm/skills/setup-phoenix/assets/`, `.apm/skills/report-feedback/` | Matriz de capacidades, diseño de adaptadores y plugin OpenCode. La plantilla y la etiqueta de feedback viven en `.github/ISSUE_TEMPLATE/`. |
 | Shared (SonarQube) | `.apm/skills/setup-sonarqube/assets/` | Plantillas de `docker-compose.sonarqube.yml` (imágenes fijadas), `sonar-project.properties` (exclusiones por defecto) y esqueleto de tests Python y Node con cobertura. Sin workflow de GitHub Actions. |
-| Presentación (hook de reglas) | `rules-guard-claude/.apm/hooks/scripts/rules-guard.mjs` | Lee la entrada del hook `PreToolUse`, la normaliza, recorre las reglas y escribe el rechazo. |
+| Presentación (hook de reglas) | `rules-guard-claude/.apm/hooks/scripts/rules-guard.mjs`, `rules-guard-cursor/.apm/hooks/scripts/rules-guard-cursor.mjs`, `rules-guard-codex/.apm/hooks/scripts/rules-guard-codex.mjs`, `.apm/skills/setup-rules-guard/assets/opencode-plugin/index.ts` | `rules-guard.mjs` lee la entrada del hook `PreToolUse` de Claude Code, la normaliza, recorre las reglas y escribe el rechazo. Cada adaptador traduce la entrada de su herramienta a esa forma, llama a `evaluate` y responde en el formato de su herramienta. |
 | Servicios (hook de reglas) | `rules-guard-claude/.apm/hooks/scripts/rules/*.mjs` | Una regla por fichero. Ligera. |
 | Infraestructura (hook de reglas) | `rules-guard-claude/.apm/hooks/scripts/lib/git-context.mjs` | Llamadas a `git` con `timeout`. |
 | Shared (hook de reglas) | `rules-guard-claude/.apm/hooks/scripts/lib/shell.mjs` | Lectura de órdenes de Bash, sin negocio ni entrada/salida. |
-| Raíz de composición (hook de reglas) | `rules-guard-claude/apm.yml` | Manifiesto del subpaquete, `targets: [claude]`. |
+| Raíz de composición (hook de reglas) | `rules-guard-claude/apm.yml`, `rules-guard-cursor/apm.yml`, `rules-guard-codex/apm.yml` | Manifiesto de cada subpaquete, con `targets` igual a su única herramienta. |
 
 ### Módulos
 
 - Cómo se reconoce un módulo: una skill (carpeta con `SKILL.md`) o un agente (`.agent.md`).
 - API pública: el nombre de la skill o del agente y la CLI de su script.
 - Los módulos del monitoreo local son `setup-phoenix` (`detect` / `apply` / `reset` con `--drop-data`; `eval.mjs` con `upsert-dataset` / `add-item` / `run`), `start-phoenix`, `stop-phoenix` y `report-feedback` (`draft` / `ensure-label`). `start-phoenix` y `stop-phoenix` importan `setup-phoenix/scripts/phoenix-process.mjs`. `apply` instala además un plugin TypeScript en `.opencode/plugins/delivery-workflow-phoenix/`; no es una skill. Sus reglas viven en los scripts, sin capa de dominio extraída.
-- El hook de reglas es el subpaquete `rules-guard-claude/` (script de Node sin dependencias, una regla por fichero en `rules/`), solo para Claude Code. Su API pública es la entrada y la salida de un hook `PreToolUse`; las reglas están en [RULES-GUARD.md](RULES-GUARD.md).
+- El hook de reglas tiene su fuente en el subpaquete `rules-guard-claude/` (script de Node sin dependencias, una regla por fichero en `rules/`), para Claude Code. `rules-guard-cursor/` y `rules-guard-codex/` llevan el adaptador de Cursor y el de Codex con una copia de la fuente en `.apm/hooks/scripts/`; la skill `setup-rules-guard` lleva otra en `assets/rules-guard/`. Las copias las genera `.github/scripts/sync-rules-guard.mjs` y no se editan a mano. En opencode lo instala la skill `setup-rules-guard` (`detect` / `apply` / `reset`), que copia el plugin y las reglas a `.opencode/plugins/delivery-workflow-rules-guard/`. Su API pública es la entrada y la salida del hook de cada herramienta; las reglas y qué comprueba cada herramienta están en [RULES-GUARD.md](RULES-GUARD.md).
 - Las skills `setup-sandbox` y `expand-sandbox` viven en `.apm/skills/`, con script en Servicios (`detect` / `apply`; expand admite alias `diagnose` / `allow`). Escriben el sandbox preestablecido en la copia (`.claude/settings.local.json`, `.cursor/sandbox.json`, `.codex/config.toml` y `opencode.json`, este último con reglas de permiso). Ligera.
 
 ### Framework
@@ -100,6 +100,8 @@ Ruta: `.apm/`. Skills, agentes y sus scripts, que `apm install` copia a la herra
 | `.apm/skills/setup-phoenix/assets/opencode-plugin/index.ts` | Integración | Plantilla del plugin que `apply` copia a `.opencode/plugins/delivery-workflow-phoenix/`; API V2 `Plugin.define`. |
 | `apm.yml` | Manifiesto | Versión, destinos y MCP. |
 | `rules-guard-claude/.apm/hooks/*.json` | Registro del hook | Formato de hooks de Claude Code. APM reescribe la ruta del script a `.claude/hooks/rules-guard-claude/scripts/` y copia la carpeta `scripts/` entera. |
+| `rules-guard-cursor/.apm/hooks/*.json`, `rules-guard-codex/.apm/hooks/*.json` | Registro del hook | Formato de hooks de Cursor (`preToolUse` y `beforeReadFile`) y de Codex (`PreToolUse`). APM reescribe la ruta del script a `.cursor/hooks/<paquete>/scripts/` o `.codex/hooks/<paquete>/scripts/` y copia la carpeta `scripts/` entera. |
+| `.apm/skills/setup-rules-guard/assets/opencode-plugin/index.ts` | Integración | Plantilla del plugin que `apply` copia a `.opencode/plugins/delivery-workflow-rules-guard/`; exporta `{ id, setup }`, la forma que acepta `Plugin.define` de la API V2. |
 
 ### Intensidad y organización
 
