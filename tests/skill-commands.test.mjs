@@ -41,6 +41,8 @@ test("los prompts del repositorio están al día", () => {
   assert.match(out, /al día/);
   const skills = expectedPrompts(root);
   assert.ok(skills.has("setup-phoenix"));
+  assert.ok(skills.has("setup-rules-guard"));
+  assert.match(readFileSync(join(root, PROMPTS_PATH, "setup-rules-guard.prompt.md"), "utf8"), /la skill `setup-rules-guard`/);
   assert.ok(existsSync(join(root, PROMPTS_PATH, "setup-phoenix.prompt.md")));
   assert.match(readFileSync(join(root, PROMPTS_PATH, "setup-phoenix.prompt.md"), "utf8"), /la skill `setup-phoenix`/);
   for (const name of ["start-phoenix", "stop-phoenix"]) {
@@ -50,7 +52,7 @@ test("los prompts del repositorio están al día", () => {
     assert.match(text, new RegExp(`la skill \`${name}\``));
     assert.equal(text, skills.get(name), `${name}: igual que el generador`);
   }
-  assert.equal(skills.size, 40);
+  assert.equal(skills.size, 42);
   const prompts = readdirSync(join(root, PROMPTS_PATH)).filter((f) => f.endsWith(".prompt.md"));
   assert.equal(prompts.length, skills.size);
 });

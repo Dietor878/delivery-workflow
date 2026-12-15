@@ -445,7 +445,7 @@ export function formatStatus(body) {
 }
 
 // Tasks marcadas que no figuran en ninguna línea «Tasks:». Las de la fase Pull request (agente `orquestador`,
-// o `manage-*` en issues anteriores a quitar esos agentes) no son del ciclo.
+// o `manage-*` en issues anteriores a quitar esos agentes) y las de ronda 0 (fase de preparación) no son del ciclo.
 export function untracedTasks(tasks, notes) {
   const traced = new Set(
     notes
@@ -458,7 +458,8 @@ export function untracedTasks(tasks, notes) {
     .flatMap((block) => {
       const id = block.match(/^\s*- \[[xX]\] \*\*(TASK-\d+):\*\*/)?.[1];
       const fromPullRequest = /\*\*Agente:\*\*\s*`(?:manage-|orquestador`)/.test(block);
-      return id && !fromPullRequest && !traced.has(id) ? [id] : [];
+      const fromPreparation = taskRound(block) === "0";
+      return id && !fromPullRequest && !fromPreparation && !traced.has(id) ? [id] : [];
     });
 }
 

@@ -755,6 +755,16 @@ test("untracedTasks nombra las tasks marcadas del ciclo que no están en una lí
   assert.deepEqual(untracedTasks(TASKS, ["Tasks: TASK-02", "Tasks: TASK-06"]), []);
 });
 
+test("untracedTasks exime las tasks de ronda 0, como las de la fase Pull request", () => {
+  const tasks = [
+    "- [x] **TASK-01:** Suite inicial", "  - **Agente:** `code-tester`", "  - **Ronda:** 0",
+    "- [x] **TASK-02:** Primera capa", "  - **Agente:** `code-developer`", "  - **Ronda:** 1",
+    "- [x] **TASK-03:** Comprobar la documentación", "  - **Agente:** `concept-tester`",
+  ].join("\n");
+  assert.deepEqual(untracedTasks(tasks, []), ["TASK-02", "TASK-03"]);
+  assert.deepEqual(untracedTasks(tasks, ["Tasks: TASK-02, TASK-03"]), []);
+});
+
 function issueConTasks(comments) {
   const base = issueConComentarios(comments);
   return async (args) =>
@@ -780,6 +790,24 @@ test("rounds y trace leen la ronda 9 de una issue vieja", async () => {
   const text = await run(["rounds", "7"], { run: issueConComentarios(comments) });
   assert.match(text, /=== Ronda 9 ===\nTasks: TASK-02/);
   assert.match(await run(["trace", "7"], { run: issueConTasks(comments) }), /tienen rastro/);
+});
+
+test("trace no exige rastro a las tasks de ronda 0 y sigue exigiéndolo a las de las rondas", async () => {
+  const tasks = [
+    "- [x] **TASK-01:** Suite inicial", "  - **Agente:** `code-tester`", "  - **Ronda:** 0",
+    "- [x] **TASK-02:** Primera capa", "  - **Agente:** `code-developer`", "  - **Ronda:** 1",
+  ].join("\n");
+  const body = JSON.stringify({ body: `${TOP}\n\n## Tasks\n\n${tasks}\n` });
+  const base = issueConComentarios([ronda(1, 1, "TASK-02")]);
+  const call = async (args) => (args[0] === "issue" ? body : base(args));
+  assert.match(await run(["trace", "7"], { run: call }), /todas las tasks marcadas tienen rastro/);
+
+  const sinRonda = issueConComentarios([]);
+  const callSin = async (args) => (args[0] === "issue" ? body : sinRonda(args));
+  await assert.rejects(
+    run(["trace", "7"], { run: callSin }),
+    (error) => error.code === 7 && /TASK-02/.test(error.message) && !/TASK-01/.test(error.message),
+  );
 });
 
 test("comment no publica una marca de ronda o de cierre mal escrita", async () => {

@@ -8,6 +8,9 @@ package=$(cd "$(dirname "$0")/.." && pwd)
 agent_count=$(ls "${package}"/.apm/agents/*.agent.md | wc -l | tr -d ' ')
 skills="${package}/.apm/skills"
 work=$(mktemp -d "${TMPDIR:-/tmp}/scripts-test.XXXXXX") || exit 1
+# TMPDIR puede terminar en '/': mktemp deja la barra duplicada en la ruta y el
+# guardia de abajo no reconocería el directorio. Normaliza sin resolver symlinks.
+work=$(cd "${work:?}" && pwd) || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 failures=0
 
@@ -172,6 +175,31 @@ check "commit-changes no crea un commit con un mensaje mal formado" bash -c "cd 
 check "commit-changes crea el commit con un mensaje válido" bash -c "cd '$commit_repo' && bash '${skills}/commit-changes/scripts/commit-changes.sh' 'ci: add the file' uno.txt >/dev/null && [[ \$(git log -1 --format=%s) == 'ci: add the file' ]]"
 guard
 rm -rf "$commit_repo"
+
+# commit-changes: un fichero renombrado con git mv se commitea con sus dos paths.
+rename_repo=$(mktemp -d)
+setup_rename_repo() {
+  rm -rf "$rename_repo"
+  git init -q "$rename_repo"
+  git -C "$rename_repo" config user.name Test
+  git -C "$rename_repo" config user.email test@example.com
+  git -C "$rename_repo" config commit.gpgsign false
+  git -C "$rename_repo" config core.hooksPath /dev/null
+  echo uno >"$rename_repo/a.txt"
+  git -C "$rename_repo" add a.txt
+  git -C "$rename_repo" commit -q --allow-empty -m "chore: start"
+  git -C "$rename_repo" mv a.txt b.txt
+  echo dos >"$rename_repo/b.txt"
+}
+setup_rename_repo
+check "commit-changes commitea el rename nombrando solo el path nuevo" bash -c "cd '$rename_repo' && bash '${skills}/commit-changes/scripts/commit-changes.sh' 'feat: rename the file' b.txt >/dev/null && ! git ls-tree --name-only HEAD | grep -qx a.txt && test \"\$(git show HEAD:b.txt)\" = dos && test -z \"\$(git status --porcelain)\""
+setup_rename_repo
+check "commit-changes termina en 0 nombrando los dos paths del rename" bash -c "cd '$rename_repo' && bash '${skills}/commit-changes/scripts/commit-changes.sh' 'feat: rename the file' b.txt a.txt >/dev/null && ! git ls-tree --name-only HEAD | grep -qx a.txt && test \"\$(git show HEAD:b.txt)\" = dos && test -z \"\$(git status --porcelain)\""
+setup_rename_repo
+echo ajeno >"$rename_repo/otro.txt"
+git -C "$rename_repo" add otro.txt
+check "commit-changes no arrastra lo ya preparado en un rename" bash -c "cd '$rename_repo' && bash '${skills}/commit-changes/scripts/commit-changes.sh' 'feat: rename the file' b.txt >/dev/null && ! git show --name-only --format= HEAD | grep -qx otro.txt && test \"\$(git status --porcelain | grep -c '^A  otro.txt')\" -eq 1"
+rm -rf "$rename_repo"
 
 # check-title: inglés con verbo delante, sin tipo, sin número y con menos de 72 caracteres.
 title="${skills}/manage-issue/scripts/check-title.sh"

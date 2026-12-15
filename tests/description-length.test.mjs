@@ -22,14 +22,16 @@ test("toda descripción dice cuándo se usa o quién la lanza", () => {
   }
 });
 
-test("el inventario cubre las 40 skills y los 9 agentes del paquete", () => {
-  assert.equal(skills.length, 40);
+test("el inventario cubre las 42 skills y los 9 agentes del paquete", () => {
+  assert.equal(skills.length, 42);
   assert.equal(agents.length, 9);
 });
 
-test("el inventario coincide con las carpetas de .apm/skills y .apm/agents e incluye setup-phoenix", () => {
+test("el inventario coincide con las carpetas de .apm/skills y .apm/agents e incluye setup-phoenix, setup-rules-guard y setup-sonarqube", () => {
   const dirs = readdirSync(join(root, ".apm/skills"), { withFileTypes: true }).filter((e) => e.isDirectory());
   assert.equal(skills.length, dirs.length);
   assert.ok(skills.some((row) => row.name === "setup-phoenix"), "setup-phoenix está en el inventario");
+  assert.ok(skills.some((row) => row.name === "setup-rules-guard"), "setup-rules-guard está en el inventario");
+  assert.ok(skills.some((row) => row.name === "setup-sonarqube"), "setup-sonarqube está en el inventario");
   assert.equal(agents.length, readdirSync(join(root, ".apm/agents")).filter((f) => f.endsWith(".agent.md")).length);
 });

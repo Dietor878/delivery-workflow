@@ -162,7 +162,7 @@ La pieza que reconoce el momento y llama a quien toca. Lanza los scripts de las 
 _Evitar_: agente principal, coordinador
 
 **Hook de reglas**:
-El hook `PreToolUse` de Claude Code que rechaza la llamada que rompe una regla del flujo (force push, `git add -A`, merge, lectura del `.env`…) y dice qué hacer en su lugar. No guarda estado ni corta la sesión.
+El hook que rechaza la llamada que rompe una regla del flujo (force push, `git add -A`, merge, lectura del `.env`…) y dice qué hacer en su lugar. En Claude Code, Cursor y Codex lo registra `apm install`; en opencode es un plugin que instala `/setup-rules-guard`. Todas las herramientas usan las mismas reglas, aunque no todas comprueban cada una. No guarda estado ni corta la sesión. El ciclo lo necesita: `check-status` dice en `Reglas:` si está activo en la herramienta en la que se trabaja, y el orquestador no crea la issue ni lanza un subagente hasta que lo esté.
 _Evitar_: guardia, cycle-guard
 
 **Trozo**:
