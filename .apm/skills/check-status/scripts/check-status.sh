@@ -187,6 +187,14 @@ context7_remote_line() {
   echo "Context7 remoto: ${rel} todavía declara https://mcp.context7.com/mcp. El proyecto usa el local que instala apm. Si quieres quitar el viejo, hazlo a mano."
 }
 
+# Hooks de git de commit-changes. Nunca para el script: si algo falla, se dice y se sigue.
+hooks_line() {
+  local script state=""
+  script="$(dirname "${BASH_SOURCE[0]}")/../../commit-changes/scripts/install-git-hooks.sh"
+  [[ -f "$script" ]] && state=$(bash "$script" --status 2>/dev/null) || state=""
+  echo "Hooks de git: ${state:-no se pudo comprobar (falta la skill commit-changes)}"
+}
+
 branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || git rev-parse --short HEAD)
 
 echo "Repositorio: ${root}"
@@ -379,6 +387,8 @@ if [[ "$active_tool" == opencode ]] && command -v opencode >/dev/null 2>&1; then
     echo "OpenCode: no se pudo leer la versión. Hace falta OpenCode 2.4.3 o superior."
   fi
 fi
+
+hooks_line
 
 # Modelos de los agentes. Nunca para el script: si algo falla, se dice y se sigue.
 models_script="$(dirname "${BASH_SOURCE[0]}")/../../configure-models/scripts/configure-models.mjs"

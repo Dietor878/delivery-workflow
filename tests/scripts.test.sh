@@ -8,8 +8,20 @@ package=$(cd "$(dirname "$0")/.." && pwd)
 agent_count=$(ls "${package}"/.apm/agents/*.agent.md | wc -l | tr -d ' ')
 skills="${package}/.apm/skills"
 work=$(mktemp -d "${TMPDIR:-/tmp}/scripts-test.XXXXXX") || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "${work:?}"' EXIT
 failures=0
+
+# Un fallo de preparación no puede tocar el repositorio desde el que se lanza el test:
+# antes de borrar o de escribir un .env, el directorio actual tiene que estar bajo $work.
+guard() {
+  case "${PWD}/" in
+    "${work:?}/"*) ;;
+    *)
+      echo "ERROR: ${PWD} no está bajo ${work}: no se borra ni se escribe nada." >&2
+      exit 1
+      ;;
+  esac
+}
 
 check() {
   local name=$1
@@ -49,12 +61,13 @@ unset GIT_WORKFLOW_BASE
 
 git init -q --bare -b main "${work}/origin.git"
 git clone -q "${work}/origin.git" "${work}/repo" 2>/dev/null
-cd "${work}/repo"
+cd "${work}/repo" || exit 1
 git config user.email test@example.com
 git config user.name Test
 echo .env >.gitignore
 git add .gitignore
 git commit -q -m init
+guard
 echo "FORGE_TOKEN=token-del-env" >.env
 git push -q origin HEAD:main HEAD:staging
 git fetch -q origin
@@ -63,37 +76,48 @@ git fetch -q origin
 ghsh="${skills}/manage-issue/scripts/gh.sh"
 check "gh.sh lanza gh" env GH_TOKEN=token-de-la-sesion GITHUB_TOKEN=token-de-la-sesion bash "$ghsh" repo view
 check "gh.sh pasa el token del .env" test "$(cat "$FAKE_GH_TOKEN")" = token-del-env
+guard
 printf '# comentario\nexport FORGE_TOKEN = "token con comillas"\r\n' >.env
 check "gh.sh rechaza un token con espacios" bash -c "! bash '$ghsh' repo view 2>/dev/null"
+guard
 printf '# comentario\nexport FORGE_TOKEN="token-entre-comillas"\r\n' >.env
 bash "$ghsh" repo view >/dev/null 2>&1
 check "gh.sh quita export, comillas y retorno de carro" test "$(cat "$FAKE_GH_TOKEN")" = token-entre-comillas
+guard
 mv .env env.bak
 : >"$FAKE_GH_LOG"
 check "sin .env, gh.sh falla" bash -c "! bash '$ghsh' repo view 2>/dev/null"
 check "sin .env, no se llama a gh" test ! -s "$FAKE_GH_LOG"
 check "sin .env, ensure-label sale con 3" bash -c "bash '${skills}/manage-issue/scripts/ensure-label.sh' feat 2>/dev/null; test \$? -eq 3"
+guard
 mv env.bak .env
 git rm -q --cached .gitignore && mv .gitignore gitignore.bak
 check "con el .env fuera de .gitignore, gh.sh falla" bash -c "! bash '$ghsh' repo view 2>/dev/null"
 mv gitignore.bak .gitignore && git add .gitignore
+guard
 printf 'FORGE_TOKEN=token-con-comentario  # mi token\n' >.env
 bash "$ghsh" repo view >/dev/null 2>&1
 check "gh.sh quita un comentario detrás del token" test "$(cat "$FAKE_GH_TOKEN")" = token-con-comentario
+guard
 printf 'FORGE_TOKEN="token-entre-comillas" # mi token\n' >.env
 bash "$ghsh" repo view >/dev/null 2>&1
 check "gh.sh quita un comentario detrás de las comillas" test "$(cat "$FAKE_GH_TOKEN")" = token-entre-comillas
+guard
 echo "FORGE_TOKEN=token-del-env" >.env
+guard
 printf 'GITHUB_TOKEN=token-antiguo\n' >.env
 bash "$ghsh" repo view >/dev/null 2>&1
 check "gh.sh sigue leyendo GITHUB_TOKEN si no hay FORGE_TOKEN" test "$(cat "$FAKE_GH_TOKEN")" = token-antiguo
 check "check-status dice qué variable dio el token" bash -c "\"${skills}/check-status/scripts/check-status.sh\" | grep -q '^Token de GitHub: GITHUB_TOKEN en .env'"
+guard
 printf 'GITHUB_TOKEN=token-antiguo\nFORGE_TOKEN=token-nuevo\n' >.env
 bash "$ghsh" repo view >/dev/null 2>&1
 check "con las dos, gh.sh usa FORGE_TOKEN" test "$(cat "$FAKE_GH_TOKEN")" = token-nuevo
+guard
 printf 'FORGE_TOKEN=\nGITHUB_TOKEN=token-antiguo\n' >.env
 bash "$ghsh" repo view >/dev/null 2>&1
 check "un FORGE_TOKEN vacío cae en GITHUB_TOKEN" test "$(cat "$FAKE_GH_TOKEN")" = token-antiguo
+guard
 echo "FORGE_TOKEN=token-del-env" >.env
 check "gh.sh deja el token para GitHub Enterprise" test "$(bash -c "source '$ghsh'; load_github_token; echo \$GH_ENTERPRISE_TOKEN")" = token-del-env
 git worktree add -q "${work}/worktree" -b worktree-test 2>/dev/null
@@ -146,6 +170,7 @@ git -C "$commit_repo" commit -q --allow-empty -m "chore: start"
 echo uno >"$commit_repo/uno.txt"
 check "commit-changes no crea un commit con un mensaje mal formado" bash -c "cd '$commit_repo' && ! bash '${skills}/commit-changes/scripts/commit-changes.sh' 'Update files.' uno.txt >/dev/null 2>&1 && [[ \$(git rev-list --count HEAD) == 1 ]] && git diff --cached --quiet"
 check "commit-changes crea el commit con un mensaje válido" bash -c "cd '$commit_repo' && bash '${skills}/commit-changes/scripts/commit-changes.sh' 'ci: add the file' uno.txt >/dev/null && [[ \$(git log -1 --format=%s) == 'ci: add the file' ]]"
+guard
 rm -rf "$commit_repo"
 
 # check-title: inglés con verbo delante, sin tipo, sin número y con menos de 72 caracteres.
@@ -375,13 +400,16 @@ context7_status() {
   HOME="$context7_home" XDG_CONFIG_HOME="${1-}" GIT_WORKFLOW_TOOL="${2:-claude}" "${skills}/check-status/scripts/check-status.sh"
 }
 cp .env "${work}/env-context7.bak"
+guard
 printf 'FORGE_TOKEN=token-del-env\nCONTEXT7_API_KEY=sekreto-context7\n' >.env
 status=$(context7_status)
 check "check-status dice que CONTEXT7_API_KEY está en el .env" grep -qx "Context7: CONTEXT7_API_KEY está en el .env. Cárgalo antes de abrir el editor para que el servidor local la use." <<<"$status"
 check "check-status no muestra el valor de CONTEXT7_API_KEY" bash -c '! grep -q sekreto-context7 <<<"$1"' _ "$status"
+guard
 printf 'FORGE_TOKEN=token-del-env\nCONTEXT7_API_KEY=\n' >.env
 status=$(context7_status)
 check "check-status no anuncia una CONTEXT7_API_KEY vacía" bash -c '! grep -q "^Context7:" <<<"$1"' _ "$status"
+guard
 printf 'FORGE_TOKEN=token-del-env\n' >.env
 status=$(context7_status)
 check "check-status no anuncia CONTEXT7_API_KEY si no está" bash -c '! grep -q "^Context7:" <<<"$1"' _ "$status"
@@ -395,17 +423,21 @@ status=$(context7_status "" claude)
 check "check-status no avisa si el remoto está en otra herramienta" bash -c '! grep -q "^Context7 remoto:" <<<"$1"' _ "$status"
 status=$(GIT_WORKFLOW_TOOL=no-existe HOME="$context7_home" "${skills}/check-status/scripts/check-status.sh")
 check "check-status no avisa del remoto sin herramienta activa" bash -c '! grep -q "^Context7 remoto:" <<<"$1"' _ "$status"
+guard
 rm -f "${context7_home}/.cursor/mcp.json"
 status=$(context7_status "" cursor)
 check "check-status no avisa si no hay Context7 remoto" bash -c '! grep -q "^Context7 remoto:" <<<"$1"' _ "$status"
+guard
 mv "${work}/env-context7.bak" .env
+guard
 rm -rf "$context7_home"
 
 # Simple mode: un clon aparte, para no mover la rama del repositorio de las demás pruebas.
 git clone -q "${work}/origin.git" "${work}/solo-repo" 2>/dev/null
-cd "${work}/solo-repo"
+cd "${work}/solo-repo" || exit 1
 git config user.email test@example.com
 git config user.name Test
+guard
 echo "FORGE_TOKEN=token-del-env" >.env
 check_status="${skills}/check-status/scripts/check-status.sh"
 config=.delivery-workflow.yml
@@ -416,6 +448,7 @@ git -C "${work}/solo-admin" switch -q staging
 set_config() {
   (
     cd "${work}/solo-admin" || exit 1
+    guard
     rm -rf "$config"
     case "$1" in
       --sin) ;;
@@ -543,7 +576,7 @@ check "la PR sin draft no lleva --draft" bash -c "! grep -q -- '--draft' '$FAKE_
 setup="${skills}/setup-simple-mode/scripts/setup-simple-mode.sh"
 git init -q --bare -b main "${work}/setup-origin.git"
 git clone -q "${work}/setup-origin.git" "${work}/setup-repo" 2>/dev/null
-cd "${work}/setup-repo"
+cd "${work}/setup-repo" || exit 1
 git config user.email test@example.com
 git config user.name Test
 echo .env >.gitignore
@@ -551,6 +584,7 @@ git add .gitignore
 git commit -q -m init
 git push -q origin main
 git remote set-head origin main
+guard
 echo "FORGE_TOKEN=token-del-env" >.env
 check "setup-simple-mode detect dice que falta staging" bash -c "'$setup' detect | grep -qx 'Staging en origin: no'"
 check "setup-simple-mode rechaza una orden desconocida" bash -c "! '$setup' otra 2>/dev/null"
@@ -576,7 +610,8 @@ check "setup-simple-mode reset sin fichero no hace nada" bash -c "'$setup' reset
 git remote set-head origin staging
 check "setup-simple-mode rechaza staging como rama por defecto" bash -c "! '$setup' apply 2>/dev/null"
 git remote set-head origin main
-cd "${work}/repo"
+cd "${work}/repo" || exit 1
+guard
 rm -rf .cursor
 
 # Las skills lanzan sus scripts con bash o node: así una regla de permisos vale para todos.
@@ -594,7 +629,7 @@ check "no quedan skills con nombre en español" bash -c "! ls '${skills}' | grep
 # release-version: la versión de apm.yml, sin etiqueta y mayor que la última.
 release="${package}/.github/scripts/release-version.sh"
 git init -q "${work}/release"
-cd "${work}/release"
+cd "${work}/release" || exit 1
 git config user.email test@example.com
 git config user.name Test
 echo 'version: "0.1.0"' >apm.yml
@@ -932,7 +967,7 @@ check "grep intensidad sin hueco ni Por decidir" bash -c 'hits=$(git -C "$1" gre
 MANAGE_PR="${skills}/manage-pr/scripts/manage-pr.sh"
 CHECK_STATUS="${skills}/check-status/scripts/check-status.sh"
 
-cd "${work}/repo"
+cd "${work}/repo" || exit 1
 
 mkdir -p "${work}/ghfake" "${work}/emptybin"
 cat >"${work}/ghfake/gh" <<'GH'
@@ -1081,7 +1116,7 @@ check "GitLab manage-pr grep -Eq #[0-9] intacto" bash -c "grep -qF \"grep -Eq '#
 reset_ghfake_state
 csrepo="${work}/cs-repo"
 mkdir -p "$csrepo"
-( cd "$csrepo" && git init -q && git config user.email t@e.com && git config user.name T \
+( cd "$csrepo" && guard && git init -q && git config user.email t@e.com && git config user.name T \
     && echo .env >.gitignore && echo 'GITHUB_TOKEN=token-del-env' >.env && git add .gitignore && git commit -q -m init ) 2>/dev/null
 
 run_cs() { local bin=$1; shift; ( cd "$csrepo" && env PATH="${bin}:${PATH}" FAKE_GH_PR_VIEW_MODE=ok "$@" "$CHECK_STATUS" 2>&1 ); }
@@ -1144,7 +1179,7 @@ check "gitlab.mjs igual por skill" bash -c '
 # Lote: worktree por issue con la rama base abierta en la copia principal.
 git init -q --bare -b staging "${work}/lote-origin.git"
 git clone -q "${work}/lote-origin.git" "${work}/lote" 2>/dev/null
-cd "${work}/lote"
+cd "${work}/lote" || exit 1
 git config user.email test@example.com
 git config user.name Test
 git switch -q -c staging
@@ -1159,6 +1194,7 @@ mkdir -p .claude/skills/demo .claude/agents .claude/worktrees/otra
 echo skill >.claude/skills/demo/SKILL.md
 echo agent >.claude/agents/demo.agent.md
 echo copia >.claude/worktrees/otra/fichero
+guard
 echo 'FORGE_TOKEN=lote' >.env
 # Repositorios anidados e ignorados: un worktree de Claude Code y un paquete instalado desde una ruta local.
 git init -q .claude/worktrees/anidado
@@ -1179,6 +1215,7 @@ check "el worktree tiene los agentes de la copia principal" test -f "${wt}/.clau
 check "el worktree no copia los worktrees de la herramienta" test ! -e "${wt}/.claude/worktrees"
 check "el worktree no copia repositorios anidados" test ! -e "${wt}/apm_modules"
 check "el worktree no conserva una copia del .env" bash -c "test ! -e '${wt}/.env' || test -L '${wt}/.env'"
+guard
 echo 'FORGE_TOKEN=lote-actualizado' >.env
 check "el worktree lee el .env actualizado" bash -c "cd '${wt}' && source '${skills}/check-status/scripts/gh.sh' && load_github_token && test \"\$GH_TOKEN\" = lote-actualizado"
 check "el worktree queda sin cambios" test -z "$(git -C "$wt" status --porcelain)"
@@ -1189,11 +1226,11 @@ check "manage-branch --worktree rechaza una ruta ocupada" bash -c "! '$branch_sh
 check "manage-branch --worktree=RUTA usa esa ruta" "$branch_sh" 15 docs lote-cuatro "--worktree=${work}/lote-otra"
 check "el worktree de --worktree=RUTA está en su rama" test "$(git -C "${work}/lote-otra" rev-parse --abbrev-ref HEAD)" = 15-docs-lote-cuatro
 check "manage-branch --worktree= sin ruta falla" bash -c "! '$branch_sh' 16 feat lote-cinco --worktree= 2>/dev/null"
-cd "$wt"
+cd "$wt" || exit 1
 check "pull-changes en un worktree sale con 0 con staging abierta en otro" bash -c "'$pull' | grep -q 'staging está abierta en otro worktree'"
 check "pull-changes no mueve staging abierta en otro worktree" test "$(git rev-parse staging)" = "$(git rev-parse origin/staging~1)"
 check "pull-changes --simple en un worktree falla con staging abierta en otro" bash -c "! '$pull' --simple 2>/dev/null"
-cd "${work}/lote"
+cd "${work}/lote" || exit 1
 check "pull-changes en la copia principal sigue adelantando staging" "$pull"
 check "staging queda en origin/staging" test "$(git rev-parse staging)" = "$(git rev-parse origin/staging)"
 
@@ -1231,6 +1268,147 @@ check "manage-branch hace fetch sin preguntas" grep -qx 'fetch prompt=0 ssh=ssh 
 git switch -q staging
 check "manage-branch --worktree=RUTA acepta una ruta que empieza por guion" "$branch_sh" 18 feat ruta-guion "--worktree=-guion"
 check "el worktree de la ruta con guion está en su rama" test "$(git -C "${work}/lote/-guion" rev-parse --abbrev-ref HEAD)" = 18-feat-ruta-guion
+
+
+# install-git-hooks: commit-msg y pre-commit en un repositorio desechable con la skill instalada.
+# Sin la config global de git: un core.hooksPath de la persona no puede cambiar el resultado.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+installer="${skills}/commit-changes/scripts/install-git-hooks.sh"
+hooks_repo="${work}/hooks-repo"
+git clone -q "${work}/origin.git" "$hooks_repo" 2>/dev/null
+mkdir -p "${hooks_repo}/.claude/skills" "${hooks_repo}/.agents/skills"
+cp -R "${skills}/commit-changes" "${hooks_repo}/.claude/skills/commit-changes"
+cp -R "${skills}/check-status" "${hooks_repo}/.claude/skills/check-status"
+cd "$hooks_repo" || exit 1
+git config user.email test@example.com
+git config user.name Test
+hooks_installer=".claude/skills/commit-changes/scripts/install-git-hooks.sh"
+hooks_status() { .claude/skills/check-status/scripts/check-status.sh 2>/dev/null | grep '^Hooks de git:'; }
+
+check "check-status dice Hooks de git: faltan antes de instalar" test "$(hooks_status)" = "Hooks de git: faltan"
+check "install-git-hooks instala los dos hooks" bash -c "bash '$hooks_installer' && test -x .git/hooks/commit-msg && test -x .git/hooks/pre-commit"
+check "los hooks llevan la marca del paquete en la línea 2" bash -c "test \"\$(sed -n 2p .git/hooks/commit-msg)\" = '# delivery-workflow: git hook' && test \"\$(sed -n 2p .git/hooks/pre-commit)\" = '# delivery-workflow: git hook'"
+hooks_sum=$(cat .git/hooks/commit-msg .git/hooks/pre-commit | shasum)
+hooks_again=$(bash "$hooks_installer")
+check "install-git-hooks otra vez no cambia nada" test "$(cat .git/hooks/commit-msg .git/hooks/pre-commit | shasum)" = "$hooks_sum"
+check "install-git-hooks otra vez dice que ya está instalado" bash -c '[[ $(grep -c "ya instalado" <<<"$1") -eq 2 ]]' _ "$hooks_again"
+check "check-status dice Hooks de git: instalados después" test "$(hooks_status)" = "Hooks de git: instalados"
+check "install-git-hooks no deja temporales en la carpeta de hooks" bash -c '! ls .git/hooks | grep -v "\.sample$" | grep -qE "^(commit-msg|pre-commit)\."'
+
+# Un hook del paquete que ya no coincide con el actual: --status lo dice y la instalación lo reescribe.
+hooks_current=$(cat .git/hooks/commit-msg)
+printf '# versión antigua\n' >>.git/hooks/commit-msg
+check "--status dice desactualizados con un hook del paquete distinto del actual" test "$(bash "$hooks_installer" --status)" = desactualizados
+check "check-status dice Hooks de git: desactualizados" test "$(hooks_status)" = "Hooks de git: desactualizados"
+check "la instalación reescribe el hook desactualizado" bash -c "bash '$hooks_installer' | grep -q '^commit-msg: actualizado' && test \"\$(cat .git/hooks/commit-msg)\" = \"\$1\"" _ "$hooks_current"
+check "tras reescribirlo, --status dice instalados" test "$(bash "$hooks_installer" --status)" = instalados
+chmod -x .git/hooks/pre-commit
+check "un hook del paquete sin permiso de ejecución está desactualizado" test "$(bash "$hooks_installer" --status)" = desactualizados
+bash "$hooks_installer" >/dev/null
+check "la instalación devuelve el permiso de ejecución" test -x .git/hooks/pre-commit
+
+# Paso 2: el mensaje.
+check "commit-msg rechaza un mensaje mal formado" bash -c "! git commit -q --allow-empty -m 'Arreglo cosas.' 2>/dev/null"
+bad_commit=$(git commit -q --allow-empty -m "Arreglo cosas." 2>&1)
+check "commit-msg no crea el commit rechazado" test "$(git log --oneline | grep -c 'Arreglo')" -eq 0
+check "commit-msg repite el mensaje de check-commit" grep -q "^El commit no es un Conventional Commit: Arreglo cosas\.$" <<<"$bad_commit"
+check "commit-msg dice los tipos válidos" grep -q "Tipos: feat, fix" <<<"$bad_commit"
+check "commit-msg deja pasar un mensaje válido" git commit -q --allow-empty -m "fix: handle empty titles"
+check "commit-msg ignora las líneas de comentario" git commit -q --allow-empty -m "fix: keep the title" -m "# comentario sin tipo"
+check "commit-msg deja pasar un fixup!" git commit -q --allow-empty -m "fixup! fix: handle empty titles"
+check "commit-msg deja pasar un squash!" git commit -q --allow-empty -m "squash! fix: handle empty titles"
+git switch -q -c hooks-merge
+git commit -q --allow-empty -m "feat: add a branch commit"
+git switch -q -
+git commit -q --allow-empty -m "fix: add a base commit"
+check "commit-msg no comprueba un commit de merge" git merge -q --no-ff hooks-merge -m "Merge branch hooks-merge"
+
+# Paso 3: el .env.
+guard
+echo valor-privado-9f3 >.env
+mkdir -p sub
+echo valor-privado-9f3 >sub/.env
+env_commit=$(git add -f .env && git commit -q -m "chore: add env" 2>&1)
+check "pre-commit rechaza el .env" test -n "$env_commit"
+check "pre-commit nombra el .env" grep -qx "  \.env" <<<"$env_commit"
+check "pre-commit nunca escribe el contenido" bash -c '! grep -q "valor-privado-9f3" <<<"$1"' _ "$env_commit"
+git reset -q
+env_commit=$(git add -f sub/.env && git commit -q -m "chore: add env" 2>&1)
+check "pre-commit rechaza un .env en una carpeta" grep -qx "  sub/\.env" <<<"$env_commit"
+git reset -q
+echo ejemplo >.env.example
+echo ejemplo >.env.local.example
+echo ejemplo >.env.sample
+git add .env.example .env.local.example .env.sample
+check "pre-commit deja pasar .env.example y parecidos" git commit -q -m "chore: add env examples"
+guard
+rm -f .env sub/.env
+
+# Pasos 4 y 5 en repositorios aparte: un hook propio y core.hooksPath.
+own_repo="${work}/hooks-own"
+git clone -q "${work}/origin.git" "$own_repo" 2>/dev/null
+mkdir -p "${own_repo}/.agents/skills"
+cp -R "${skills}/commit-changes" "${own_repo}/.agents/skills/commit-changes"
+cd "$own_repo" || exit 1
+git config user.email test@example.com
+git config user.name Test
+printf '#!/bin/sh\necho hook-propio\n' >.git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit
+own_before=$(cat .git/hooks/pre-commit)
+own_out=$(bash .agents/skills/commit-changes/scripts/install-git-hooks.sh)
+check "con un pre-commit propio, no lo toca" test "$(cat .git/hooks/pre-commit)" = "$own_before"
+check "con un pre-commit propio, escribe la línea para encadenarlo" grep -q -- '--run pre-commit "\$@"' <<<"$own_out"
+check "con un pre-commit propio, instala el commit-msg" test -x .git/hooks/commit-msg
+check "con un pre-commit propio, el estado es otro gestor" test "$(bash .agents/skills/commit-changes/scripts/install-git-hooks.sh --status)" = "otro gestor"
+git commit -q --allow-empty -m "chore: with own hook" >/dev/null 2>&1
+bad_own=$(git commit -q --allow-empty -m "Sin tipo." 2>&1)
+check "con skills en .agents/skills, commit-msg también rechaza" grep -q "^El commit no es un Conventional Commit" <<<"$bad_own"
+chain=$(sed -n 's/^  \(if \[ -f .*\)$/\1/p' <<<"$own_out")
+printf '#!/bin/sh\n%s\n' "$chain" >.git/hooks/pre-commit
+check "el hook propio encadenado cuenta como instalado" test "$(bash .agents/skills/commit-changes/scripts/install-git-hooks.sh --status)" = instalados
+guard
+echo secreto >.env
+check "la línea de encadenado rechaza el .env" bash -c "git add -f .env && ! git commit -q -m 'chore: add env' 2>/dev/null"
+git reset -q
+guard
+rm -f .env
+
+hp_repo="${work}/hooks-path"
+git clone -q "${work}/origin.git" "$hp_repo" 2>/dev/null
+mkdir -p "${hp_repo}/.claude/skills"
+cp -R "${skills}/commit-changes" "${hp_repo}/.claude/skills/commit-changes"
+cd "$hp_repo" || exit 1
+git config core.hooksPath .husky
+hp_out=$(bash .claude/skills/commit-changes/scripts/install-git-hooks.sh)
+check "con core.hooksPath, el script lo dice" grep -q "core.hooksPath" <<<"$hp_out"
+check "con core.hooksPath, no escribe .git/hooks/commit-msg" test ! -e .git/hooks/commit-msg
+check "con core.hooksPath, no escribe .git/hooks/pre-commit" test ! -e .git/hooks/pre-commit
+check "con core.hooksPath, no crea la carpeta" test ! -e .husky
+check "con core.hooksPath, escribe la línea de commit-msg" grep -q -- '--run commit-msg "\$1"' <<<"$hp_out"
+check "con core.hooksPath, el estado es otro gestor" test "$(bash .claude/skills/commit-changes/scripts/install-git-hooks.sh --status)" = "otro gestor"
+
+# Paso 7: un worktree usa los hooks de la carpeta común, y la skill de la copia principal.
+cd "$hooks_repo" || exit 1
+git worktree add -q "${work}/hooks-wt" -b hooks-wt 2>/dev/null
+cd "${work}/hooks-wt" || exit 1
+guard
+rm -rf .claude .agents
+check "en un worktree, la skill se busca en la copia principal" bash -c "! git commit -q --allow-empty -m 'Sin tipo.' 2>/dev/null"
+check "en un worktree, un mensaje válido pasa" git commit -q --allow-empty -m "fix: commit from a worktree"
+guard
+echo secreto >.env
+check "en un worktree, el .env se rechaza" bash -c "git add -f .env && ! git commit -q -m 'chore: add env' 2>/dev/null"
+git reset -q
+guard
+rm -f .env
+check "en un worktree, install-git-hooks no crea hooks propios" test ! -e "$(git rev-parse --git-dir)/hooks/commit-msg"
+mv "${hooks_repo}/.claude" "${hooks_repo}/.claude.off"
+check "sin la skill instalada, el commit pasa" git commit -q --allow-empty -m "Sin tipo."
+no_skill=$(git commit -q --allow-empty -m "Sin tipo otra vez." 2>&1)
+check "sin la skill instalada, avisa por stderr" grep -q "no encuentro commit-changes/scripts/check-commit.sh" <<<"$no_skill"
+mv "${hooks_repo}/.claude.off" "${hooks_repo}/.claude"
+cd "$package" || exit 1
+unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
 
 
 echo
