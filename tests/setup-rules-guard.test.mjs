@@ -13,6 +13,7 @@ const SKILL = join(root, ".apm/skills/setup-rules-guard");
 const SCRIPT = join(SKILL, "scripts/setup-rules-guard.mjs");
 
 const tmp = () => mkdtempSync(join(tmpdir(), "setup-rules-guard-"));
+const CICLO_NO_ARRANCA = "/delivery-workflow no arrancará el ciclo hasta volver a ejecutar apply.";
 const cli = (cwd, ...args) => spawnSync("node", [SCRIPT, ...args], { cwd, encoding: "utf8" });
 
 test("apply_detect_reset_y_edicion_a_mano", () => {
@@ -53,7 +54,7 @@ test("apply_detect_reset_y_edicion_a_mano", () => {
     writeFileSync(join(plugin, "rules/r1-force-push.mjs"), "// vieja\n");
     assert.deepEqual(detect(dir).edited, ["rules/r1-force-push.mjs"]);
 
-    assert.deepEqual(reset(dir), { removed: true, path: PLUGIN_DIR });
+    assert.deepEqual(reset(dir), { removed: true, path: PLUGIN_DIR, warnings: [CICLO_NO_ARRANCA] });
     assert.equal(existsSync(plugin), false);
     assert.equal(existsSync(join(dir, ".opencode")), true);
   } finally {
@@ -64,7 +65,7 @@ test("apply_detect_reset_y_edicion_a_mano", () => {
 test("apply_sin_carpeta_y_reset_sin_plugin", () => {
   const dir = tmp();
   try {
-    assert.deepEqual(reset(dir), { removed: false, path: PLUGIN_DIR });
+    assert.deepEqual(reset(dir), { removed: false, path: PLUGIN_DIR, warnings: [CICLO_NO_ARRANCA] });
     assert.equal(existsSync(join(dir, ".opencode")), false);
     const result = apply(dir);
     assert.deepEqual(result.warnings, []);
@@ -74,6 +75,30 @@ test("apply_sin_carpeta_y_reset_sin_plugin", () => {
     assert.equal(reset(dir).removed, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("reset_avisa_de_que_el_ciclo_no_arranca", () => {
+  const con = tmp();
+  const sin = tmp();
+  try {
+    apply(con);
+    for (const [dir, removed] of [[con, true], [sin, false]]) {
+      const result = reset(dir);
+      assert.equal(result.removed, removed);
+      assert.equal(result.warnings.length, 1);
+      assert.match(result.warnings[0], /\/delivery-workflow no arrancará el ciclo hasta volver a ejecutar apply/);
+    }
+    // Por proceso, el aviso sale en la salida JSON.
+    const viaCli = cli(sin, "reset");
+    assert.equal(viaCli.status, 0, viaCli.stderr);
+    assert.deepEqual(JSON.parse(viaCli.stdout).warnings, [CICLO_NO_ARRANCA]);
+    // La skill documenta el aviso en su línea de reset.
+    const skill = readFileSync(join(SKILL, "SKILL.md"), "utf8");
+    assert.match(skill, /`reset`:.*`warnings`.*\/delivery-workflow. no arrancará el ciclo/);
+  } finally {
+    rmSync(con, { recursive: true, force: true });
+    rmSync(sin, { recursive: true, force: true });
   }
 });
 

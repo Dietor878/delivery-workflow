@@ -390,6 +390,14 @@ fi
 
 hooks_line
 
+# Reglas del ciclo: si el hook de reglas está registrado en la herramienta activa. Nunca para el script.
+rules_script="$(dirname "${BASH_SOURCE[0]}")/rules-status.mjs"
+rules=""
+if [[ -f "$rules_script" ]] && command -v node >/dev/null 2>&1; then
+  rules=$(node "$rules_script" --root "$root" --tool "$active_tool" 2>/dev/null) || rules=""
+fi
+echo "Reglas: ${rules:-no se pudo comprobar (falta Node o el script rules-status.mjs)}"
+
 # Modelos de los agentes. Nunca para el script: si algo falla, se dice y se sigue.
 models_script="$(dirname "${BASH_SOURCE[0]}")/../../configure-models/scripts/configure-models.mjs"
 models=""

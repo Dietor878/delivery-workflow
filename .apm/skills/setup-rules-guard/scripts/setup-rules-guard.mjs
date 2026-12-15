@@ -104,12 +104,13 @@ export function apply(root) {
   return { written, kept, warnings, path: PLUGIN_DIR };
 }
 
-/** Quita la carpeta del plugin. Sin plugin instalado no hace nada. */
+/** Quita la carpeta del plugin. Sin plugin instalado no borra nada; en los dos casos avisa de que el ciclo no arranca. */
 export function reset(root) {
   const dir = join(root, PLUGIN_DIR);
   const removed = existsSync(dir);
   if (removed) rmSync(dir, { recursive: true, force: true });
-  return { removed, path: PLUGIN_DIR };
+  const warnings = ["/delivery-workflow no arrancará el ciclo hasta volver a ejecutar apply."];
+  return { removed, path: PLUGIN_DIR, warnings };
 }
 
 const USAGE = "Uso: setup-rules-guard.mjs <detect|apply|reset> [--root RUTA]";

@@ -4,6 +4,24 @@ El paquete registra un hook que mira cada llamada antes de que se ejecute: en Cl
 
 Las reglas ya están escritas en las skills y los agentes. Los scripts de las skills las cumplen solos, pero un modelo que escribe el comando a mano, o que olvidó una regla tras una sesión larga, las rompería. El hook cubre ese caso.
 
+## Obligatorio para el ciclo
+
+`/delivery-workflow` no arranca el ciclo sin el hook activo en la herramienta en la que trabajas. Se configura una vez por persona, máquina y herramienta. `/check-status` lo dice en la línea `Reglas:`, con uno de tres estados:
+
+- `activas`: el hook está registrado. En Codex, la línea añade que el proyecto además tiene que ser de confianza: Codex no ejecuta los hooks de un proyecto que no lo es, y `check-status` no puede comprobarlo. En opencode, si la copia de las reglas no está al día, añade que conviene otro `/setup-rules-guard apply`.
+- `faltan`: el fichero de hooks no registra el hook de reglas, o en opencode el plugin no está. La línea nombra el fichero y la orden que lo arregla.
+- `no se pudo comprobar`: no hay Node, no se conoce la herramienta activa, el fichero de hooks no es JSON válido o, en opencode, falta la skill `setup-rules-guard` o su `detect` falla.
+
+Si la línea no dice `activas`, el orquestador para antes de crear la issue o de lanzar un subagente, y enseña el motivo y la orden. Guardar un trozo, pedir revisión y revisar una pull request siguen permitidos.
+
+| Caso | Orden |
+| --- | --- |
+| Claude Code, Cursor o Codex sin el hook | `apm install --target <herramienta>` |
+| Hook aparcado por la aprobación de ejecutables de APM ([Cómo funciona](#cómo-funciona)) | `apm approve --pending`, después `apm approve` con el nombre que muestra y otro `apm install` |
+| opencode sin el plugin | `/setup-rules-guard apply` |
+
+`check-status` solo lee el fichero de hooks de la herramienta activa (`.claude/settings.json`, `.cursor/hooks.json` o `.codex/hooks.json`) o, en opencode, la salida de `detect`: no ejecuta `apm` ni el hook. Mira la carpeta en la que trabajas, que en un worktree es la raíz del worktree.
+
 ## Reglas
 
 | # | Regla | Qué rechaza | Qué dice el mensaje |
@@ -69,7 +87,7 @@ Cada herramienta lo recibe por un camino distinto:
 
 - Cada subpaquete llega solo a su herramienta: `apm install` salta los de las herramientas que el proyecto no usa.
 - Cursor también ejecuta los hooks de `.claude/settings.json`. Para que una llamada se rechace una sola vez, el hook de Claude Code sale sin responder cuando la entrada trae `cursor_version` o el entorno trae `CURSOR_VERSION`; en Cursor responde solo el hook de Cursor.
-- APM no despliega hooks ni plugins de un paquete en opencode, así que `apm install` no deja nada en `.opencode/`. La persona ejecuta `/setup-rules-guard` una vez: `detect` dice si el plugin está y si su copia de las reglas está al día, `apply` lo instala y `reset` lo quita. `apply` no pisa un fichero editado a mano: lo conserva y avisa. Tras `apm update`, `detect` dice si hace falta otro `apply`.
+- APM no despliega hooks ni plugins de un paquete en opencode, así que `apm install` no deja nada en `.opencode/`. La persona ejecuta `/setup-rules-guard` una vez: `detect` dice si el plugin está y si su copia de las reglas está al día, `apply` lo instala y `reset` lo quita y avisa de que el ciclo no arrancará hasta otro `apply`. `apply` no pisa un fichero editado a mano: lo conserva y avisa. Tras `apm update`, `detect` dice si hace falta otro `apply`.
 - Los hooks de Claude Code, Cursor y Codex vienen de paquetes dependientes, así que la aprobación de ejecutables de APM los cubre. Esa aprobación se activa con un bloque `executables:` en el `apm.yml` del proyecto, aunque esté vacío, con reglas `executables:` en la política de la organización o con una denegación personal (`apm deny --user`), que solo cuenta en esa máquina. Con la aprobación activa, `apm install` termina bien pero aparca el hook y lo dice: no queda en `.claude/settings.json`, `.cursor/hooks.json` ni `.codex/hooks.json` hasta que lo apruebes. `apm approve --pending` lista los paquetes aparcados; apruébalo con `apm approve` y el nombre que muestra, y vuelve a lanzar `apm install`. Sin esa aprobación activa, `apm install` lo instala directamente.
 
 ## Comprobarlo

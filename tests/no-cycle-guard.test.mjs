@@ -59,8 +59,15 @@ test("el_arbol_no_lleva_la_guardia", () => {
     assert.equal(existsSync(at(`cycle-guard-${tool}/.apm/hooks/cycle-guard.json`)), false, tool);
   }
 
-  const ignore = rows(".gitignore").filter((line) => /cycle-guard|guardia|apm-hooks|\.claude\/hooks|\.cursor\/hooks/i.test(line));
+  // `apm install --target cursor` genera `.cursor/hooks.json` y la carpeta `.cursor/hooks/` para los hooks de reglas: son las únicas líneas admitidas.
+  const rulesHooks = [".cursor/hooks.json", ".cursor/hooks/"];
+  const ignore = rows(".gitignore")
+    .filter((line) => /cycle-guard|guardia|apm-hooks|\.claude\/hooks|\.cursor\/hooks/i.test(line))
+    .filter((line) => !rulesHooks.includes(line.trim()));
   assert.deepEqual(ignore, [], ".gitignore conserva reglas de la guardia");
+  for (const line of rulesHooks) {
+    assert.ok(rows(".gitignore").some((row) => row.trim() === line), `.gitignore ignora ${line}`);
+  }
 });
 
 test("check_status_no_escribe_la_linea_de_guardia", () => {

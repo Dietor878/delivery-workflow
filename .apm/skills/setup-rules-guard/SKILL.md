@@ -16,7 +16,7 @@ La carpeta de esta skill es la que contiene este `SKILL.md`. Rutas por herramien
 1. **Orden** _(Obligatorio)_:
    - `detect`: no escribe nada. Devuelve `registered` (el plugin y las reglas están), `upToDate` (coinciden con la plantilla de la skill), `edited` (ficheros cambiados a mano), `missing` y `outdated`.
    - `apply`: crea `.opencode/` si no existe y copia el plugin y las reglas. No pisa un fichero editado a mano: lo conserva y lo anota en `warnings`. Repetirlo no cambia nada. Devuelve `written`, `kept` y `warnings`.
-   - `reset`: borra `.opencode/plugins/delivery-workflow-rules-guard/`. Sin plugin instalado termina sin error.
+   - `reset`: borra `.opencode/plugins/delivery-workflow-rules-guard/`. Sin plugin instalado termina sin error. Devuelve `removed`, `path` y `warnings`: repite el aviso de que `/delivery-workflow` no arrancará el ciclo hasta volver a ejecutar `apply`.
 2. **`--root RUTA`** _(Opcional)_: raíz del proyecto.
 
 #### Reglas de Invocación Críticas

@@ -13,6 +13,8 @@ opencode.json
 .claude/skills/
 .cursor/agents/
 .cursor/mcp.json
+.cursor/hooks.json
+.cursor/hooks/
 
 .DS_Store
 __pycache__/
