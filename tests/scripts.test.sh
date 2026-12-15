@@ -8,6 +8,9 @@ package=$(cd "$(dirname "$0")/.." && pwd)
 agent_count=$(ls "${package}"/.apm/agents/*.agent.md | wc -l | tr -d ' ')
 skills="${package}/.apm/skills"
 work=$(mktemp -d "${TMPDIR:-/tmp}/scripts-test.XXXXXX") || exit 1
+# TMPDIR puede terminar en '/': mktemp deja la barra duplicada en la ruta y el
+# guardia de abajo no reconocería el directorio. Normaliza sin resolver symlinks.
+work=$(cd "${work:?}" && pwd) || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 failures=0
 
