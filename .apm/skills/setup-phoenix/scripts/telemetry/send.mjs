@@ -30,7 +30,7 @@ function numberOrNull(value) {
 export function normalizeEvent(input = {}, cwd = process.cwd()) {
   const assignmentSource = input.promptText ?? input.assignmentText ?? input.taskText ?? input.prompt ?? null;
   const parsed =
-    input.issue != null || input.roundOrClose != null || input.task != null
+    input.issue != null || input.huella != null || input.roundOrClose != null || input.task != null
       ? {
           issue: input.issue ?? null,
           huella: input.huella ?? null,

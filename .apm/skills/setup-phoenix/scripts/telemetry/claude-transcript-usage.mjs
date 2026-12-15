@@ -145,9 +145,10 @@ export function readTranscriptUsageDelta(transcriptPath, cwd = process.cwd()) {
 }
 
 export function resolveClaudeTranscriptPath(payload = {}, harnessEvent = "") {
-  const agentPath = payload.agent_transcript_path ?? null;
-  const sessionPath = payload.transcript_path ?? null;
-  if (harnessEvent === "SubagentStop") return agentPath ?? sessionPath;
+  const agentPath = typeof payload.agent_transcript_path === "string" && payload.agent_transcript_path ? payload.agent_transcript_path : null;
+  const sessionPath = typeof payload.transcript_path === "string" && payload.transcript_path ? payload.transcript_path : null;
+  // El uso de un subagente sale solo de su transcripción: sin ella no hay uso y el offset de la sesión no se toca.
+  if (harnessEvent === "SubagentStop") return agentPath;
   return sessionPath ?? agentPath;
 }
 function contentText(content) {

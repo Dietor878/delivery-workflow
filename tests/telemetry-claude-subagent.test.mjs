@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
 
 import { handleClaude } from "../.apm/skills/setup-phoenix/scripts/telemetry/adapters/claude.mjs";
-import { readTranscriptAssignment, readTranscriptUsageDelta } from "../.apm/skills/setup-phoenix/scripts/telemetry/claude-transcript-usage.mjs";
+import { readTranscriptAssignment, readTranscriptUsageDelta, resolveClaudeTranscriptPath } from "../.apm/skills/setup-phoenix/scripts/telemetry/claude-transcript-usage.mjs";
 import { loadSessionState, mergeSessionState, STATE_DIR } from "../.apm/skills/setup-phoenix/scripts/telemetry/session-state.mjs";
-import { listQueued, readQueued } from "../.apm/skills/setup-phoenix/scripts/telemetry/send.mjs";
+import { listQueued, normalizeEvent, readQueued } from "../.apm/skills/setup-phoenix/scripts/telemetry/send.mjs";
 import { firstSpan } from "./fixtures/phoenix/decode-otlp.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -477,4 +477,130 @@ test("el hook con la transcripción como directorio envía la petición y sale c
   } finally {
     await new Promise((ok) => servidor.close(ok));
   }
+});
+
+// --- SubagentStop sin transcripción del subagente (RF-41, revisión punto 1) ---
+
+const OFFSETS = ".phoenix/transcript-offsets";
+
+// No hay payload saneado de Stop: se parte del de SubagentStop, sin los campos del subagente.
+function stopPayload(dir) {
+  const { agent_transcript_path, agent_id, agent_type, ...rest } = hook("SubagentStop", dir);
+  return { ...rest, hook_event_name: "Stop" };
+}
+const usageKeys = (span) => Object.keys(span.attributes).filter((k) => k.startsWith("gen_ai.usage."));
+
+test("resolveClaudeTranscriptPath: SubagentStop solo usa agent_transcript_path", () => {
+  assert.equal(resolveClaudeTranscriptPath({ agent_transcript_path: "/a.jsonl", transcript_path: "/s.jsonl" }, "SubagentStop"), "/a.jsonl");
+  for (const agent of [undefined, null, "", 7, {}]) {
+    assert.equal(resolveClaudeTranscriptPath({ agent_transcript_path: agent, transcript_path: "/s.jsonl" }, "SubagentStop"), null, String(agent));
+  }
+  assert.equal(resolveClaudeTranscriptPath({ transcript_path: "/s.jsonl" }, "Stop"), "/s.jsonl");
+  assert.equal(resolveClaudeTranscriptPath({ agent_transcript_path: "/a.jsonl", transcript_path: "/s.jsonl" }, "SessionEnd"), "/s.jsonl");
+});
+
+for (const caso of ["falta", "vacía", "inexistente", "directorio", "ilegible"]) {
+  test(`SubagentStop con agent_transcript_path ${caso}: sin uso, sin leer transcript_path y sin avanzar el offset`, async (t) => {
+    const dir = project();
+    const main = writeTranscript(dir, [userRow(block()), ASSISTANT_ROW, ASSISTANT_ROW], "main.jsonl");
+    seedState(dir, SESSION);
+    let payload;
+    let limpiar = () => {};
+    if (caso === "falta") {
+      payload = hook("SubagentStop", dir);
+      delete payload.agent_transcript_path;
+    } else if (caso === "vacía") {
+      payload = hook("SubagentStop", dir, { agent_transcript_path: "" });
+    } else if (caso === "inexistente") {
+      payload = hook("SubagentStop", dir, { agentTranscript: join(dir, "no-existe.jsonl") });
+    } else if (caso === "directorio") {
+      mkdirSync(join(dir, "carpeta.jsonl"));
+      payload = hook("SubagentStop", dir, { agentTranscript: join(dir, "carpeta.jsonl") });
+    } else {
+      const ruta = writeTranscript(dir, [userRow(block()), ASSISTANT_ROW], "sin-permiso.jsonl");
+      chmodSync(ruta, 0o000);
+      limpiar = () => chmodSync(ruta, 0o644);
+      let legible = true;
+      try {
+        readFileSync(ruta);
+      } catch {
+        legible = false;
+      }
+      if (legible) {
+        limpiar();
+        t.skip("el sistema ignora el permiso de lectura (por ejemplo, root): no se puede probar");
+        return;
+      }
+      payload = hook("SubagentStop", dir, { agentTranscript: ruta });
+    }
+    try {
+      assert.equal(payload.transcript_path, main, "el payload sí trae la transcripción de la sesión");
+      const { span } = await stopSpan(dir, payload);
+      assert.deepEqual(usageKeys(span), [], "sin tokens: no se toma el uso de la sesión");
+      assert.equal(span.attributes["metadata.subagent"], "general-purpose");
+      assert.equal(existsSync(join(dir, OFFSETS)), false, "no se guarda ningún offset");
+
+      // El offset compartido con Stop y SessionEnd sigue en cero: la primera lectura de la sesión ve todo su uso.
+      const stop = await stopSpan(dir, stopPayload(dir));
+      assert.equal(stop.span.attributes["gen_ai.usage.input_tokens"], 20);
+      assert.equal(stop.span.attributes["gen_ai.usage.output_tokens"], 10);
+    } finally {
+      limpiar();
+    }
+  });
+}
+
+test("SubagentStop con la transcripción del subagente lleva su uso y no toca el offset de la sesión", async () => {
+  const dir = project();
+  const main = writeTranscript(dir, [userRow(block()), ASSISTANT_ROW, ASSISTANT_ROW, ASSISTANT_ROW], "main.jsonl");
+  writeTranscript(dir, [userRow(block()), ASSISTANT_ROW], "agent.jsonl");
+  const { span } = await stopSpan(dir, hook("SubagentStop", dir));
+  assert.equal(span.attributes["gen_ai.usage.input_tokens"], 10);
+  assert.equal(span.attributes["gen_ai.usage.output_tokens"], 5);
+  const offsets = readdirSync(join(dir, OFFSETS));
+  assert.equal(offsets.length, 1, "solo el offset de la transcripción del subagente");
+  // La sesión conserva su offset en cero.
+  assert.deepEqual(readTranscriptUsageDelta(main, dir).usage.inputTokens, 30);
+});
+
+// --- Huella como única clave del encargo (RF-33, revisión punto 2) ---
+
+test("normalizeEvent conserva una huella válida como única clave del encargo", () => {
+  const solo = normalizeEvent({ tool: "claude", harnessEvent: "SubagentStop", huella: "d3ec148274c2abbb" });
+  assert.equal(solo.huella, "d3ec148274c2abbb");
+  assert.equal(solo.issue, null);
+  assert.equal(solo.roundOrClose, null);
+  assert.equal(solo.task, null);
+
+  // Con las cuatro claves, o con alguna de las otras tres, nada cambia.
+  const todas = normalizeEvent({ issue: "380", huella: "d3ec148274c2abbb", roundOrClose: "ronda 6", task: "TASK-13" });
+  assert.deepEqual([todas.issue, todas.huella, todas.roundOrClose, todas.task], ["380", "d3ec148274c2abbb", "ronda 6", "TASK-13"]);
+  const sinHuella = normalizeEvent({ issue: "380", task: "TASK-13" });
+  assert.deepEqual([sinHuella.issue, sinHuella.huella, sinHuella.roundOrClose, sinHuella.task], ["380", null, null, "TASK-13"]);
+  const deTexto = normalizeEvent({ promptText: "Issue: 5\nHuella: abcd1234\nRonda: cierre\nTask: -\n" });
+  assert.deepEqual([deTexto.issue, deTexto.huella, deTexto.roundOrClose, deTexto.task], ["5", "abcd1234", "cierre", null]);
+  const vacio = normalizeEvent({ tool: "claude" });
+  assert.deepEqual([vacio.issue, vacio.huella, vacio.roundOrClose, vacio.task], [null, null, null, null]);
+});
+
+test("bloque inválido en la transcripción: solo la huella válida sale en metadata.huella", async () => {
+  // Escenario 28, caso de huella sola.
+  const dir = project();
+  seedState(dir, SESSION);
+  writeTranscript(dir, [userRow(`Issue: abc\nHuella: d3ec148274c2abbb\nRonda: x\nTask: ???\n\n${REST}`)]);
+  const before = stateOf(dir, SESSION);
+  const { span, raw } = await stopSpan(dir, hook("SubagentStop", dir));
+  assert.equal(span.attributes["metadata.huella"], "d3ec148274c2abbb");
+  for (const k of ["issue", "round", "task"]) assert.equal(span.attributes[`metadata.${k}`], undefined, `${k} no sale del estado`);
+  assert.equal(raw.includes(REST), false);
+  assert.deepEqual(stateOf(dir, SESSION), before, "no va al estado");
+  assert.deepEqual(readTranscriptAssignment(join(dir, "agent.jsonl")), { issue: null, huella: "d3ec148274c2abbb", roundOrClose: null, task: null });
+
+  // Con una huella no válida y nada más, no hay encargo: las cuatro claves salen del estado (RF-31).
+  const dir2 = project();
+  seedState(dir2, SESSION);
+  writeTranscript(dir2, [userRow(`Huella: ZZ\n\n${REST}`)]);
+  const { span: span2 } = await stopSpan(dir2, hook("SubagentStop", dir2));
+  assert.equal(span2.attributes["metadata.huella"], "aaaa1111");
+  assert.equal(span2.attributes["metadata.issue"], "111");
 });

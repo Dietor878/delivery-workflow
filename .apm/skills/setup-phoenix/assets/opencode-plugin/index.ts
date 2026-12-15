@@ -661,18 +661,7 @@ export function mapOpenCodeEvent(
   }
 
   if (type === "session.usage.updated" || type === "session.usage.recorded") {
-    const tokens = props.tokens as TokenUsage | undefined;
-    // Estos eventos traen el uso acumulado de la sesión, no el consumo del paso.
-    // `session.step.ended` es la única fuente de tokens y coste; aquí solo se
-    // guarda el acumulado como metadata informativa para no cobrarlo dos veces.
-    const cumulativeUsage = {
-      input: typeof tokens?.input === "number" ? tokens.input : null,
-      output: typeof tokens?.output === "number" ? tokens.output : null,
-      reasoning: typeof tokens?.reasoning === "number" ? tokens.reasoning : null,
-      cacheRead: typeof tokens?.cache?.read === "number" ? tokens.cache.read : null,
-      cacheWrite: typeof tokens?.cache?.write === "number" ? tokens.cache.write : null,
-      cost: typeof props.cost === "number" ? props.cost : null,
-    };
+    // `session.step.ended` es la única fuente de tokens y coste: estos eventos no llevan uso.
     return {
       ...base,
       observationType: "event",
@@ -682,7 +671,6 @@ export function mapOpenCodeEvent(
       cacheReadTokens: null,
       cacheWriteTokens: null,
       cost: null,
-      metadata: { cumulativeUsage },
       spanId: hexId(8),
       parentSpanId: session?.executionSpanId ?? session?.sessionSpanId ?? null,
       startTimeUnixNano: msToNano(eventCreated),
