@@ -342,16 +342,16 @@ test("code_developer_continuado_lee_solo_su_task", () => {
   const codeDev = readFileSync(join(AGENTS, "code-developer.agent.md"), "utf8");
   const rounds = skill.split("2. **Rondas de código:**")[1]?.split("3. **Cierre del bloque:**")[0] ?? "";
 
-  // Escenario 1: entre rondas de la misma issue, con la misma huella y la sesión disponible.
+  // Escenario 1: entre rondas de la misma issue, sin llamada a concept-developer, con la misma huella y la sesión disponible.
   assert.match(
     rounds,
-    /lo lanza o continúa según esa regla con la primera \(`--section spec,plan --task TASK-NN --round R`\)/,
+    /lo lanza o continúa según «Qué subagente» con la primera \(`--section spec,plan --task TASK-NN --round R`\)/,
     "el paso 2.1 lanza o continúa según la regla de sesión",
   );
   assert.match(
     toolPaths,
-    /`code-developer` entre rondas de código de la misma issue, con la misma huella y la sesión anterior disponible/,
-    "tool-paths: se continúa con la misma huella y la sesión anterior disponible",
+    /`code-developer` entre rondas de código de la misma issue, si desde su última ronda no se llamó a `concept-developer`, la huella es la misma y la sesión anterior está disponible/,
+    "tool-paths: se continúa sin llamada a concept-developer, con la misma huella y la sesión anterior disponible",
   );
   assert.match(
     codeDev,
@@ -362,16 +362,16 @@ test("code_developer_continuado_lee_solo_su_task", () => {
   // Escenario 3: sesión nueva cuando cambia el contexto.
   assert.match(
     toolPaths,
-    /en la primera ronda, en otra pasada, en un chat nuevo, si cambió la huella de la spec o si la sesión anterior no responde o la herramienta no permite continuarla/,
+    /en la primera ronda, en otra pasada, en un chat nuevo, si cambió la huella, si desde su última ronda se llamó a `concept-developer`/,
     "tool-paths: condiciones de sesión nueva",
   );
   assert.match(
     codeDev,
-    /En la primera ronda, en otra pasada, en un chat nuevo, si cambia la huella de la spec o si no se puede continuar la sesión, te abren una sesión nueva/,
+    /En la primera ronda, en otra pasada, en un chat nuevo, si cambia la huella, si se llamó a `concept-developer` desde tu última ronda o si no se puede continuar la sesión, te abren una sesión nueva/,
     "code-developer: condiciones de sesión nueva",
   );
 
-  // Escenario 2: continuado con la misma huella, lee solo el plan de su ronda y su task nueva.
+  // Escenario 2: continuado, lee solo el plan de su ronda y su task nueva.
   const validation = codeDev.split("2. **Validación:**")[1]?.split("3. **Procesamiento:**")[0] ?? "";
   assert.ok(validation, "code-developer debe tener el paso 2 de Validación");
   assert.match(
@@ -382,7 +382,7 @@ test("code_developer_continuado_lee_solo_su_task", () => {
   assert.match(validation, /read N --section spec,plan --task TASK-NN --round R/, "sesión nueva: spec, plan y task de la ronda");
   assert.match(
     validation,
-    /Si te continúan con la misma huella, no releas los documentos del proyecto ni la spec: lee solo el plan de tu ronda y tu task nueva con `node "<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs" read N --task TASK-NN --round R --section plan`/,
+    /Si te continúan, no releas los documentos del proyecto ni la spec \(el orquestador no te continúa si la spec cambió\): lee solo el plan de tu ronda y tu task nueva con `node "<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs" read N --task TASK-NN --round R --section plan`/,
     "continuado: plan de la ronda y task nueva, sin releer documentos ni spec",
   );
   assert.match(
@@ -392,9 +392,28 @@ test("code_developer_continuado_lee_solo_su_task", () => {
   );
   assert.match(
     codeDev,
-    /continuado con la misma huella, solo el plan de la ronda y la task/,
+    /continuado, solo el plan de la ronda y la task/,
     "herramientas: la skill issue-spec del continuado reduce la lectura",
   );
+});
+
+// La huella es la de la parte de arriba de la issue: no cambia cuando concept-developer precisa la spec,
+// el plan o las tasks (pasos 2.5, 3.7 y 4.3). Con esa llamada entre dos rondas, el code-developer es nuevo.
+test("code_developer_nuevo_si_concept_developer_cambio_la_spec_entre_rondas", () => {
+  const toolPaths = readFileSync(join(referencesDir, "tool-paths.md"), "utf8");
+  const codeDev = readFileSync(join(AGENTS, "code-developer.agent.md"), "utf8");
+
+  const continues = toolPaths.split("- **Qué se continúa:**")[1]?.split("\n")[0] ?? "";
+  assert.match(continues, /si desde su última ronda no se llamó a `concept-developer`/, "tool-paths: solo se continúa sin llamada a concept-developer");
+
+  const fresh = toolPaths.split("- **Cuándo se abre `code-developer` nuevo:**")[1]?.split("\n")[0] ?? "";
+  assert.ok(fresh, "tool-paths debe decir cuándo se abre code-developer nuevo");
+  assert.match(fresh, /si desde su última ronda se llamó a `concept-developer` \(pasos 2\.5, 3\.7 o 4\.3 de «Ciclo completo»\)/, "tool-paths: la llamada a concept-developer abre uno nuevo");
+  assert.match(fresh, /parte de arriba de la issue: no cambia cuando `concept-developer` precisa la spec, el plan o las tasks/, "tool-paths: explica por qué la huella no basta");
+
+  const when = codeDev.split("- **Cuándo actuar:**")[1]?.split("\n")[0] ?? "";
+  assert.match(when, /si se llamó a `concept-developer` desde tu última ronda[^.]*te abren una sesión nueva/, "agente: la llamada a concept-developer abre sesión nueva");
+  assert.match(when, /Si te continúan, lo que ya leíste sigue valiendo/, "agente: continuado, lo leído sigue valiendo");
 });
 
 // Paso 2 (Validación) de concept-developer, hasta el párrafo del cierre: lo que aplica a la ronda 0.
