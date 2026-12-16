@@ -303,13 +303,34 @@ test("invocacion_issue_spec_con_ruta_node_en_los_cuatro_agentes_del_ciclo", () =
   }
 });
 
-test("opencode_continuar_subagent_exige_agent_y_sessionID", () => {
+test("subagentes_nuevos_o_continuados_por_herramienta", () => {
   const skill = readSkill();
   const toolPaths = readFileSync(join(referencesDir, "tool-paths.md"), "utf8");
   const section = skill.split("**Qué subagente, nuevo o el mismo.**")[1]?.split("**Qué lee cada uno.**")[0] ?? "";
   assert.ok(section, "SKILL debe incluir Qué subagente, nuevo o el mismo");
   assert.match(section, /references\/tool-paths\.md/, "SKILL debe remitir subagentes a tool-paths");
 
+  // Escenario 1: code-developer se continúa si la herramienta lo permite.
+  assert.match(
+    section,
+    /`code-developer`, `concept-developer`, `concept-tester` y `repo-reader` se continúan si la herramienta lo permite/,
+    "code-developer se continúa si la herramienta lo permite",
+  );
+
+  // Escenario 4: code-tester y los revisores de PR, siempre en sesión nueva.
+  for (const name of ["code-tester", "pr-reviewer", "pr-second-reviewer", "pr-judge"]) {
+    assert.ok(section.includes(`\`${name}\``), `${name} se lanza siempre nuevo`);
+  }
+  assert.match(section, /se lanzan siempre nuevos/, "code-tester y los revisores de PR se lanzan siempre nuevos");
+  for (const name of ["code-tester", "pr-reviewer", "pr-second-reviewer", "pr-judge"]) {
+    assert.match(
+      readFileSync(join(AGENTS, `${name}.agent.md`), "utf8"),
+      /^description: ".*siempre nuevo\."$/m,
+      `${name}: la description declara que se abre siempre nuevo`,
+    );
+  }
+
+  // Escenario 5: cada herramienta documenta cómo continuar, o abre sesión nueva.
   const start = toolPaths.search(/OpenCode/);
   assert.ok(start !== -1, "tool-paths debe describir continuar en OpenCode");
   const opencode = toolPaths.slice(start);
@@ -317,13 +338,92 @@ test("opencode_continuar_subagent_exige_agent_y_sessionID", () => {
   assert.match(opencode, /`prompt`/, "la instrucción de OpenCode cubre un prompt nuevo");
   assert.match(opencode, /`agent`/, "la instrucción de continuar en OpenCode con prompt nuevo debe nombrar agent");
   assert.match(opencode, /`sessionID`/, "la instrucción de continuar en OpenCode con prompt nuevo debe nombrar sessionID");
-  assert.match(opencode, /no uses `subagent_type`/, "tool-paths debe prohibir subagent_type de Cursor");
-  assert.match(opencode, /no uses `resume`|`resume` de Cursor/, "tool-paths debe prohibir resume de Cursor");
+  assert.match(toolPaths, /Claude Code:\*\* continúa el subagente con `SendMessage`/, "Claude Code documenta cómo continuar");
+  assert.match(toolPaths, /Cursor:\*\* continúa con el `agentId`/, "Cursor documenta cómo continuar");
+  assert.match(toolPaths, /Codex:\*\* abre una sesión nueva en cada ronda/, "Codex abre una sesión nueva en cada ronda");
+  assert.match(toolPaths, /no uses `subagent_type`/, "tool-paths debe prohibir subagent_type de Cursor");
+  assert.match(toolPaths, /no uses `resume`|`resume` de Cursor/, "tool-paths debe prohibir resume de Cursor");
+});
 
-  for (const name of ["code-developer", "code-tester", "pr-reviewer", "pr-second-reviewer", "pr-judge"]) {
-    assert.ok(section.includes(`\`${name}\``), `${name} se lanza siempre nuevo`);
-  }
-  assert.match(section, /siempre nuevos/, "code-developer, code-tester y revisores de PR se lanzan siempre nuevos");
+// Escenarios 1 a 3: code-developer se continúa entre rondas y, continuado, lee solo su task nueva.
+test("code_developer_continuado_lee_solo_su_task", () => {
+  const skill = readFileSync(SKILL, "utf8");
+  const toolPaths = readFileSync(join(referencesDir, "tool-paths.md"), "utf8");
+  const codeDev = readFileSync(join(AGENTS, "code-developer.agent.md"), "utf8");
+  const rounds = skill.split("2. **Rondas de código:**")[1]?.split("3. **Cierre del bloque:**")[0] ?? "";
+
+  // Escenario 1: entre rondas de la misma issue, sin llamada a concept-developer, con la misma huella y la sesión disponible.
+  assert.match(
+    rounds,
+    /lo lanza o continúa según «Qué subagente» con la primera \(`--section spec,plan --task TASK-NN --round R`\)/,
+    "el paso 2.1 lanza o continúa según la regla de sesión",
+  );
+  assert.match(
+    toolPaths,
+    /`code-developer` entre rondas de código de la misma issue, si desde su última ronda no se llamó a `concept-developer`, la huella es la misma y la sesión anterior está disponible/,
+    "tool-paths: se continúa sin llamada a concept-developer, con la misma huella y la sesión anterior disponible",
+  );
+  assert.match(
+    codeDev,
+    /^description: ".*Lo llama el orquestador en cada ronda, continuado si la herramienta lo permite\."$/m,
+    "description: lo llama en cada ronda, continuado si la herramienta lo permite",
+  );
+
+  // Escenario 3: sesión nueva cuando cambia el contexto.
+  assert.match(
+    toolPaths,
+    /en la primera ronda, en otra pasada, en un chat nuevo, si cambió la huella, si desde su última ronda se llamó a `concept-developer`/,
+    "tool-paths: condiciones de sesión nueva",
+  );
+  assert.match(
+    codeDev,
+    /En la primera ronda, en otra pasada, en un chat nuevo, si cambia la huella, si se llamó a `concept-developer` desde tu última ronda o si no se puede continuar la sesión, te abren una sesión nueva/,
+    "code-developer: condiciones de sesión nueva",
+  );
+
+  // Escenario 2: continuado, lee solo el plan de su ronda y su task nueva.
+  const validation = codeDev.split("2. **Validación:**")[1]?.split("3. **Procesamiento:**")[0] ?? "";
+  assert.ok(validation, "code-developer debe tener el paso 2 de Validación");
+  assert.match(
+    validation,
+    /Si la sesión es nueva, lee los documentos del proyecto que existan: `docs\/CONSTITUTION\.md`, `docs\/STYLE\.md`, `docs\/ARCHITECTURE\.md` y `docs\/COMMANDS\.md`/,
+    "sesión nueva: lee los documentos del proyecto",
+  );
+  assert.match(validation, /read N --section spec,plan --task TASK-NN --round R/, "sesión nueva: spec, plan y task de la ronda");
+  assert.match(
+    validation,
+    /Si te continúan, no releas los documentos del proyecto ni la spec \(el orquestador no te continúa si la spec cambió\): lee solo el plan de tu ronda y tu task nueva con `node "<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs" read N --task TASK-NN --round R --section plan`/,
+    "continuado: plan de la ronda y task nueva, sin releer documentos ni spec",
+  );
+  assert.match(
+    validation,
+    /Una sola vez: no vuelvas a leer la issue entera ni el plan o las tasks de otras rondas/,
+    "continuado: una sola lectura, sin la issue entera ni otras rondas",
+  );
+  assert.match(
+    codeDev,
+    /continuado, solo el plan de la ronda y la task/,
+    "herramientas: la skill issue-spec del continuado reduce la lectura",
+  );
+});
+
+// La huella es la de la parte de arriba de la issue: no cambia cuando concept-developer precisa la spec,
+// el plan o las tasks (pasos 2.5, 3.7 y 4.3). Con esa llamada entre dos rondas, el code-developer es nuevo.
+test("code_developer_nuevo_si_concept_developer_cambio_la_spec_entre_rondas", () => {
+  const toolPaths = readFileSync(join(referencesDir, "tool-paths.md"), "utf8");
+  const codeDev = readFileSync(join(AGENTS, "code-developer.agent.md"), "utf8");
+
+  const continues = toolPaths.split("- **Qué se continúa:**")[1]?.split("\n")[0] ?? "";
+  assert.match(continues, /si desde su última ronda no se llamó a `concept-developer`/, "tool-paths: solo se continúa sin llamada a concept-developer");
+
+  const fresh = toolPaths.split("- **Cuándo se abre `code-developer` nuevo:**")[1]?.split("\n")[0] ?? "";
+  assert.ok(fresh, "tool-paths debe decir cuándo se abre code-developer nuevo");
+  assert.match(fresh, /si desde su última ronda se llamó a `concept-developer` \(pasos 2\.5, 3\.7 o 4\.3 de «Ciclo completo»\)/, "tool-paths: la llamada a concept-developer abre uno nuevo");
+  assert.match(fresh, /parte de arriba de la issue: no cambia cuando `concept-developer` precisa la spec, el plan o las tasks/, "tool-paths: explica por qué la huella no basta");
+
+  const when = codeDev.split("- **Cuándo actuar:**")[1]?.split("\n")[0] ?? "";
+  assert.match(when, /si se llamó a `concept-developer` desde tu última ronda[^.]*te abren una sesión nueva/, "agente: la llamada a concept-developer abre sesión nueva");
+  assert.match(when, /Si te continúan, lo que ya leíste sigue valiendo/, "agente: continuado, lo leído sigue valiendo");
 });
 
 // Paso 2 (Validación) de concept-developer, hasta el párrafo del cierre: lo que aplica a la ronda 0.
