@@ -73,12 +73,12 @@ Todo encargo del ciclo empieza con este bloque, una clave por línea (ASCII, sin
 ```text
 Issue: <N>
 Huella: <hex>
-Ronda: <0-9|cierre>
+Ronda: <0-7|cierre>
 Task: <TASK-NN|TASK-NN TASK-MM|->
 ```
 
 - **`Huella:`** la de `issue-spec top-hash`, `status` o `revision`.
-- **`Ronda:`** `0` en la spec; `1`–`9` en rondas de código; `cierre` en el cierre del bloque y en observaciones.
+- **`Ronda:`** `0` en la spec; `1`–`7` en rondas de código; `cierre` en el cierre del bloque y en observaciones.
 - **`Task:`** los `TASK-NN` de la llamada, separados por espacio; `-` si no aplica (`legal-advisor`).
 
 Patrón de parseo:
@@ -86,11 +86,11 @@ Patrón de parseo:
 ```text
 ^Issue:\s+([1-9][0-9]*)\s*$
 ^Huella:\s+([0-9a-f]+)\s*$
-^Ronda:\s+(0|[1-9]|cierre)\s*$
+^Ronda:\s+(0|[1-7]|cierre)\s*$
 ^Task:\s+((?:TASK-[0-9]{2}(?:\s+TASK-[0-9]{2})*)|-)\s*$
 ```
 
-`Ronda: N` (1–9) casa con el comentario `<!-- Ronda N -->` y `Ronda: cierre` con `<!-- Cierre -->`. Lo parsea la telemetría en `scripts/telemetry/assignment.mjs`.
+`Ronda: N` (1–7) casa con el comentario `<!-- Ronda N -->` y `Ronda: cierre` con `<!-- Cierre -->`. Lo parsea la telemetría en `scripts/telemetry/assignment.mjs`.
 
 El encargo a `code-developer`, `code-tester`, `concept-developer` y `concept-tester` añade una línea `Reporte: <ruta>` con un fichero fuera del repositorio, uno por llamada: `<tmp>/delivery-<N>-r<ronda>-<paso>/<agente>.md` (`<tmp>/delivery-295-r5-2.2/code-tester.md`): `<N>` la issue, `<ronda>` la ronda de código de la llamada (en el cierre, la última) y `<paso>` el número del paso de «Ciclo completo» que la lanza. Si un mismo paso lanza dos veces el mismo agente con la misma ronda, la segunda lleva el sufijo `-2`. `<tmp>` es el directorio temporal del sistema. El fichero es temporal: solo sirve durante el ciclo. El agente deja ahí el reporte completo, lo publica en la issue con `issue-spec comment` (primera línea `<!-- Reporte <agente> -->`) y devuelve al chat como mucho 10 líneas: el veredicto, sus hallazgos con `fichero:línea` y el enlace al comentario. Si no puede escribirlo o el encargo no trae `Reporte:`, devuelve el reporte completo en el chat. Los comentarios de ronda y de cierre, el encargo de `legal-advisor` y el de la ronda siguiente toman las listas de esas líneas y enlazan el reporte; si el agente dice que no caben, toman las que faltan del fichero; si no existe o el agente devolvió el reporte completo en el chat, las toman de su respuesta.
 
@@ -99,7 +99,7 @@ El encargo a `code-developer`, `code-tester`, `concept-developer` y `concept-tes
 El **bloque** son las tasks de `code-developer` de la issue. Para el **Ciclo lite** (cualquier tipo de tarea de hasta tres ficheros nombrados), sigue `references/flows.md`.
 
 1. **Spec:** `concept-developer`, ronda 0. Escribe `## Spec`, `## Plan` y `## Tasks` (o las publica con `issue-spec revision` si no se puede editar o son cambios pedidos). El encargo nombra los ficheros que cita la issue, sin rangos de líneas: los rangos los localiza `concept-developer`. Si su reporte trae «Consultas legales», sigue el paso 4 antes de la ronda 1.
-2. **Rondas de código:** Como máximo 9. `code-tester` entra solo en la ronda de la última task de `code-developer` y prueba todas las rondas juntas. En cada una:
+2. **Rondas de código:** Como máximo 7. `code-tester` entra solo en la ronda de la última task de `code-developer` y prueba todas las rondas juntas. En cada una:
    1. Si queda una task de `code-developer` sin marcar (línea `Por agente:` de `issue-spec status N`), lanza un `code-developer` nuevo con la primera (`--section spec,plan --task TASK-NN --round R`).
    2. Si después de esta task no queda ninguna de `code-developer` sin marcar, lanza un `code-tester` nuevo (`--section spec,plan` sin `--round`, y sus `--task`); si en esta ronda no se llamó a `code-developer`, su encargo lo dice. Si queda alguna, la ronda no lleva `code-tester`.
    3. Construye el comentario `<!-- Ronda N -->` con las líneas que devolvió cada agente (task, veredicto, recuento de sus listas, sus hallazgos con `fichero:línea`, enlace a su reporte y huella si cambió). No leas el fichero de la línea `Reporte:` del encargo: solo si el agente dice que sus hallazgos no caben en lo que devolvió, toma de ese fichero los que faltan. Si ese fichero no existe o el agente devolvió el reporte completo en el chat, las toma de su respuesta. Lleva: la task trabajada, la línea `Tasks:` con las tasks de `code-developer` y `code-tester` que la ronda cumple (vacía si `code-tester` falla; sin él, la de `code-developer` si pasa sus comprobaciones), los ficheros cambiados, el resultado de linter, formateador y fronteras, la documentación desfasada con su motivo y el veredicto de `code-tester` con sus comprobaciones fallidas.
@@ -124,7 +124,7 @@ El **bloque** son las tasks de `code-developer` de la issue. Para el **Ciclo lit
    3. `concept-developer` con la ronda actual (0 si viene de la spec), las respuestas de `legal-advisor` y las de la persona: escribe los requisitos con `(CL-NN; artículo)` y, desde la ronda 1, añade la task que los recoge.
    4. Los ids `CL-NN` no se repiten en la issue: el encargo de `concept-developer` y de `concept-tester` lleva el primer id libre, que empieza en `CL-01`.
 5. **Pasa** con las tasks de preparación, implementación y verificación marcadas, el último `code-tester` y `concept-tester` en pasa, e `issue-spec trace N` confirma que cada task marcada tiene rastro (con 7, `references/flows.md`). Entonces `issue-spec state N Implementada --expect-top HUELLA` y commit final. El orquestador informa de las comprobaciones del `code-tester`; no vuelve a ejecutar la suite, tests ni linters después del commit final ni con la issue ya Implementada.
-6. **Falla** si tras la ronda 9 y su cierre no se cumple el paso 5: publica el informe en la issue y cambia el estado a `Fallida`.
+6. **Falla** si tras la ronda 7 y su cierre no se cumple el paso 5: publica el informe en la issue y cambia el estado a `Fallida`.
 7. **Al terminar**, pase o falle, para cualquier proceso arrancado.
 
 ## 4. Herramientas y APIs Asignadas

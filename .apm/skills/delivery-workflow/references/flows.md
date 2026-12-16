@@ -56,7 +56,7 @@ Cuando el reporte de `concept-developer` o de `concept-tester` trae «Consultas 
 
 1. Lanza un `legal-advisor` nuevo, una sola vez, con el bloque fijo del encargo (`Task: -`) y todas las consultas del reporte. Publica las respuestas en un comentario de la issue.
 2. Si devuelve huecos, pregúntalos a la persona en una tanda, cada uno con su respuesta recomendada si la hay.
-3. Lanza `concept-developer` con la ronda actual (`0` si viene de la spec), las respuestas de `legal-advisor` y las de la persona. Escribe los requisitos en la spec con `(CL-NN; artículo)` y, si la ronda es 1 o más, añade la task que los recoge. Si las respuestas llegan durante el cierre, inclúyelas en la única llamada de corrección de observaciones; si esa llamada ya se gastó, anótalas para la ronda siguiente sin repetir el cierre. Si era la ronda 9, el ciclo falla como cualquier ronda 9 con tasks pendientes.
+3. Lanza `concept-developer` con la ronda actual (`0` si viene de la spec), las respuestas de `legal-advisor` y las de la persona. Escribe los requisitos en la spec con `(CL-NN; artículo)` y, si la ronda es 1 o más, añade la task que los recoge. Si las respuestas llegan durante el cierre, inclúyelas en la única llamada de corrección de observaciones; si esa llamada ya se gastó, anótalas para la ronda siguiente sin repetir el cierre. Si era la ronda 7, el ciclo falla como cualquier ronda 7 con tasks pendientes.
 4. Los ids `CL-NN` no se repiten en la issue: el encargo de `concept-developer` y de `concept-tester` lleva el primer id libre, que empieza en `CL-01`.
 
 ## Otra pasada y recuperación de rastro

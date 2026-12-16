@@ -36,7 +36,7 @@ const NODE_ISSUE_SPEC = /node "<carpeta de la skill issue-spec>\/scripts\/issue-
 const PARSE_PATTERNS = [
   String.raw`^Issue:\s+([1-9][0-9]*)\s*$`,
   String.raw`^Huella:\s+([0-9a-f]+)\s*$`,
-  String.raw`^Ronda:\s+(0|[1-9]|cierre)\s*$`,
+  String.raw`^Ronda:\s+(0|[1-7]|cierre)\s*$`,
   String.raw`^Task:\s+((?:TASK-[0-9]{2}(?:\s+TASK-[0-9]{2})*)|-)\s*$`,
 ];
 
@@ -51,6 +51,16 @@ test("formato_fijo_issue_huella_ronda_task", () => {
   }
   for (const pattern of PARSE_PATTERNS) {
     assert.ok(skill.includes(pattern), `SKILL debe incluir el patrón de parseo ${pattern}`);
+  }
+  // La telemetría parsea el mismo bloque fijo: sus patrones son los del orquestador.
+  const telemetry = readFileSync(join(root, ".apm/skills/setup-phoenix/scripts/telemetry/assignment.mjs"), "utf8");
+  for (const pattern of PARSE_PATTERNS) {
+    assert.ok(telemetry.includes(pattern), `assignment.mjs debe incluir el patrón de parseo ${pattern}`);
+  }
+  // El hook de reglas comprueba el mismo bloque con su propia copia del patrón.
+  const r7 = readFileSync(join(root, "rules-guard-claude/.apm/hooks/scripts/rules/r7-encargo.mjs"), "utf8");
+  for (const pattern of PARSE_PATTERNS) {
+    assert.ok(r7.includes(pattern), `r7-encargo.mjs debe incluir el patrón de parseo ${pattern}`);
   }
   assert.ok(skill.includes("<!-- Ronda N -->"), "SKILL debe correlacionar con <!-- Ronda N -->");
   assert.ok(skill.includes("<!-- Cierre -->"), "SKILL debe correlacionar con <!-- Cierre -->");
@@ -265,8 +275,8 @@ test("reduccion_de_tokens_prioridades_1_a_5_1", () => {
   assert.match(codeTest, /<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs" read N --task TASK-01/);
   assert.match(codeTest, /<carpeta de la skill issue-spec>\/scripts\/issue-spec\.mjs" read N --section spec,plan`, sin `--round`/);
 
-  // Prioridad 2: agrupación de tasks en rondas cohesivas por capa (objetivo 2-5 rondas)
-  assert.match(conceptDev, /2 a 5 rondas de código por issue/);
+  // Prioridad 2: agrupación de tasks en rondas cohesivas por capa (objetivo 2-4 rondas)
+  assert.match(conceptDev, /2 a 4 rondas de código por issue/);
   assert.match(conceptDev, /### Ronda N/);
 
   // Prioridad 3: prohibición de lectura pesada en el orquestador y uso de status / close-round
