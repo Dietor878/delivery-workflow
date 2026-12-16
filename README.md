@@ -5,9 +5,9 @@ Paquete [APM](https://github.com/microsoft/apm) para agentes de IA. Lleva una ta
 ## Qué hace
 
 - Entrevista la idea, la deja como issue con rama y pull request, y escribe spec, plan y tasks en la issue.
-- Implementa en rondas de código y tests (hasta nueve); cada ronda y cada cierre dejan un comentario en la issue, y cada agente del ciclo deja ahí su reporte, que el comentario de la ronda enlaza. Los cambios de hasta tres ficheros nombrados en la issue que no cambian el contrato ni el comportamiento de algo que otros usan van por el [ciclo lite](GLOSSARY.md), o una revisión de `concept-tester` si solo cambia documentación que ningún test lee.
+- Implementa en rondas de código y tests (hasta siete); cada ronda y cada cierre dejan un comentario en la issue, y cada agente del ciclo deja ahí su reporte, que el comentario de la ronda enlaza. Los cambios de hasta tres ficheros nombrados en la issue que no cambian el contrato ni el comportamiento de algo que otros usan van por el [ciclo lite](GLOSSARY.md), o una revisión de `concept-tester` si solo cambia documentación que ningún test lee.
 - Cierra con commit, push y petición de revisión; si la revisión pide cambios, repite el ciclo (un cambio pedido de hasta tres ficheros con las mismas condiciones va por el ciclo lite).
-- Para en caso de dato faltante, secreto o novena ronda fallida.
+- Para en caso de dato faltante, secreto o séptima ronda fallida.
 
 **Una sesión, una issue** en team mode; en un chat nuevo, «continúa #N» retoma el estado. El [lote](GLOSSARY.md) crea varias issues con worktree cada una (solo team mode). `/review-pr` revisa una pull request cuando lo pides: [cómo funciona](docs/REVIEW-PR.md).
 
@@ -19,6 +19,7 @@ Vocabulario y modos: [GLOSSARY.md](GLOSSARY.md).
 - APM y Node 24 o superior. En GitHub, además, [GitHub CLI](https://cli.github.com) (`gh`), que no necesita sesión.
 - Agente: opencode 2.4.3 o superior, Claude Code, Cursor o Codex.
 - `.env` en la raíz con el token del forge ([instalación](docs/INSTALLATION.md)). Sin eso, el flujo no arranca.
+- [Hook de reglas](docs/RULES-GUARD.md) activo en tu agente (sin force push, sin `.env`, sin merge por el modelo). Se configura una vez por persona, máquina y herramienta: con `apm install` en Claude Code, Cursor y Codex, y con `/setup-rules-guard apply` en opencode. `/check-status` dice en `Reglas:` si falta, y el orquestador no arranca el ciclo hasta que esté. En Codex, el proyecto además tiene que ser de confianza, y eso no se comprueba.
 
 ## Inicio rápido
 
@@ -51,14 +52,16 @@ Tras instalar, mejora el resultado:
 | `/configure-models`, `/setup-auto-configure-models` | [docs/MODELS.md](docs/MODELS.md) |
 | Documentación de dependencias (Context7 con `apm install`; RAG opcional) | [docs/DEPENDENCY-DOCS.md](docs/DEPENDENCY-DOCS.md), [docs/CONTEXT7.md](docs/CONTEXT7.md) |
 | `/setup-docs-rag` | [docs/RAG-LOCAL.md](docs/RAG-LOCAL.md) |
+| Hooks de git (mensaje del commit y `.env`) | [docs/GIT-HOOKS.md](docs/GIT-HOOKS.md) |
 | Docker en el proyecto | [docs/DOCKER.md](docs/DOCKER.md) |
 | `/setup-sandbox`, `/expand-sandbox` | [docs/SANDBOX.md](docs/SANDBOX.md) |
 | `/docs-review` | Raíz del repo consumidor |
 | `/setup-constitution` | [docs/PROJECT-CONSTITUTION.md](docs/PROJECT-CONSTITUTION.md) |
 | `/setup-compliance` | [docs/COMPLIANCE.md](docs/COMPLIANCE.md) |
 | Coste de contexto | [docs/CONTEXT-COST.md](docs/CONTEXT-COST.md) |
-| `/setup-langfuse`, `/report-feedback` | [docs/LANGFUSE.md](docs/LANGFUSE.md) |
+| `/setup-phoenix`, `/start-phoenix`, `/stop-phoenix`, `/report-feedback` | [docs/PHOENIX.md](docs/PHOENIX.md) |
 | Avisos de PR en Discord | [docs/DISCORD-PR-NOTIFICATIONS.md](docs/DISCORD-PR-NOTIFICATIONS.md) |
+| `/setup-sonarqube` (SonarQube local, opt-in) | Detalle en la skill: [`.apm/skills/setup-sonarqube/SKILL.md`](.apm/skills/setup-sonarqube/SKILL.md) |
 
 En opencode 2.x, reinicia opencode después de `apm install` o de `/setup-docs-rag` para que cargue los MCP nuevos.
 

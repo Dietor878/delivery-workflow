@@ -43,7 +43,11 @@ apm install venturars/delivery-workflow --target opencode
 
 Sin etiqueta, APM instala la rama `staging`, que puede llevar cambios sin publicar. Para una versión publicada, añade `#` y la etiqueta de la [última release](https://github.com/venturars/delivery-workflow/releases/latest) al nombre del paquete.
 
-**Con opencode**, ejecuta `/configure-models` antes de usar el flujo: quita el campo `skills:` de los agentes, que un proveedor `openai-compatible` puede rechazar. Para no repetirlo tras cada `apm install` o `apm update`, usa `/setup-auto-configure-models` y después `apm lifecycle trust` ([Modelos de los agentes](MODELS.md)).
+**Con Claude Code, Cursor y Codex**, `apm install` registra además el [hook de reglas](RULES-GUARD.md): rechaza el force push, el merge por el modelo y la lectura del `.env`. Queda en `.claude/settings.json`, `.cursor/hooks.json` o `.codex/hooks.json`, según la herramienta. Si el proyecto tiene activa la aprobación de ejecutables de APM, el hook queda aparcado hasta que lo apruebes con `apm approve` ([Cómo funciona](RULES-GUARD.md#cómo-funciona)). Qué reglas comprueba cada herramienta está en [Por herramienta](RULES-GUARD.md#por-herramienta).
+
+**Con opencode**, ejecuta `/configure-models` antes de usar el flujo: quita el campo `skills:` de los agentes, que un proveedor `openai-compatible` puede rechazar. Para no repetirlo tras cada `apm install` o `apm update`, usa `/setup-auto-configure-models` y después `apm lifecycle trust` ([Modelos de los agentes](MODELS.md)). APM no despliega hooks ni plugins en opencode: ejecuta `/setup-rules-guard apply` una vez, que deja el plugin del hook de reglas en `.opencode/plugins/delivery-workflow-rules-guard/`.
+
+**El hook de reglas es obligatorio para el ciclo.** Se configura una vez por persona, máquina y herramienta. `/check-status` dice en la línea `Reglas:` si falta, y `/delivery-workflow` no crea la issue ni lanza un subagente hasta que esté. La línea trae la orden que lo arregla: `apm install --target <herramienta>`, `apm approve` si APM lo aparcó, o `/setup-rules-guard apply` en opencode ([Obligatorio para el ciclo](RULES-GUARD.md#obligatorio-para-el-ciclo)). En Codex, el proyecto además tiene que ser de confianza, porque Codex solo ejecuta los hooks de un proyecto de confianza, y `check-status` no lo comprueba.
 
 ## El fichero `.env`
 
@@ -68,5 +72,5 @@ Para usar el flujo con GitLab, sigue [GITLAB.md](GITLAB.md): requisitos, token y
 
 ## Actualizar y desinstalar
 
-- **Actualizar:** `apm update` y haz commit de `apm.yml` y `apm.lock.yaml`. En opencode, repite además el paso de [Instalar el paquete](#instalar-el-paquete).
+- **Actualizar:** `apm update` y haz commit de `apm.yml` y `apm.lock.yaml`. En opencode, repite además el paso de [Instalar el paquete](#instalar-el-paquete) y lanza `/setup-rules-guard`: dice si la copia de las reglas está al día y la actualiza.
 - **Desinstalar:** `apm uninstall venturars/delivery-workflow`. El `.env` es tuyo: bórralo o déjalo.

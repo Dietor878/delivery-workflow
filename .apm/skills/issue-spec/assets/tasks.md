@@ -3,7 +3,7 @@
 <!--
   Cada task lleva el agente que la ejecuta. Una ronda implementa una sola task de código.
   Agrupa las tasks de código en rondas cohesivas por capa arquitectónica o módulo
-  (objetivo orientativo de 2 a 5 rondas de código por issue): no separes en micro-rondas
+  (objetivo orientativo de 2 a 4 rondas de código por issue): no separes en micro-rondas
   un único fichero o subcomando de la misma capa si el cambio puede probarse junto.
   Cada task de código indica «- **Ronda:** N» (coincidente con «### Ronda N» del plan).
   El linter y el formateador van dentro de cada task de código.

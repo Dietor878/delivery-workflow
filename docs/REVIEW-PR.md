@@ -57,7 +57,7 @@ Cada revisión lanza tres agentes, así que consume más que una con uno solo.
 
 Si los dos que revisan no tienen modelo, o tienen el mismo, la revisión lo dice, recomienda `/configure-models` y pregunta si sigue con uno solo. Con tu sí, revisa `pr-reviewer`, no se lanza `pr-judge`, los puntos se leen del fichero de `pr-reviewer` y el resultado indica que fue con un solo modelo.
 
-La comprobación compara los nombres escritos en los agentes. No puede saber qué modelo usa la herramienta al lanzarlos: dos nombres distintos pueden ser el mismo modelo, y Cursor usa el del chat sin avisar si no reconoce un nombre ([Notas por herramienta](MODELS.md#notas-por-herramienta)).
+La comprobación compara los nombres escritos en los agentes. No puede saber qué modelo usa la herramienta al lanzarlos: dos nombres distintos pueden ser el mismo modelo, y Cursor usa el del chat sin avisar si no reconoce un nombre ([Cómo se recomienda](MODELS.md#cómo-se-recomienda)).
 
 ## Resultado y decisión
 
