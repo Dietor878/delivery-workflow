@@ -59,7 +59,7 @@ El comentario que `/review-pr` publica con un check en rojo. Empieza por `## Rev
 El comentario `## Advertencia de revisión` sobre un punto que se queda sin cambiar. No cuenta como cambio pedido.
 
 **Otra pasada**:
-Momento en que la persona confirma que el ciclo vuelve a empezar después de que falle la novena ronda o su cierre.
+Momento en que la persona confirma que el ciclo vuelve a empezar después de que falle la séptima ronda o su cierre.
 
 **Solo git**:
 La forma de dejar la tarea escrita que para con la pull request enlazada, sin ciclo, para trabajar a mano. La pull request queda en draft, salvo en simple mode.
@@ -123,7 +123,7 @@ _Evitar_: consulta jurídica, dictamen
 ## Ciclo
 
 **Ciclo**:
-La sucesión de rondas y cierres que convierte la spec en código comprobado. Lo abre `concept-developer` y termina cuando un cierre pasa sin tasks pendientes o falla la novena ronda o su cierre.
+La sucesión de rondas y cierres que convierte la spec en código comprobado. Lo abre `concept-developer` y termina cuando un cierre pasa sin tasks pendientes o falla la séptima ronda o su cierre.
 _Evitar_: bucle, pipeline
 
 **Ciclo lite**:
@@ -131,11 +131,11 @@ El ciclo de una tarea de cualquier tipo que toca como mucho tres ficheros nombra
 _Evitar_: ciclo rápido, modo ligero
 
 **Ronda**:
-Una vuelta del ciclo: una task de código. `code-tester` entra en la ronda de la última y prueba todas juntas. Hay nueve como máximo.
+Una vuelta del ciclo: una task de código. `code-tester` entra en la ronda de la última y prueba todas juntas. Hay siete como máximo.
 _Evitar_: iteración, intento
 
 **Pasada**:
-Un ciclo completo de hasta nueve rondas. Una pasada nueva solo empieza con la confirmación de la persona.
+Un ciclo completo de hasta siete rondas. Una pasada nueva solo empieza con la confirmación de la persona.
 _Evitar_: ejecución, run
 
 **Bloque**:

@@ -689,6 +689,8 @@ const cierre = (id, tasks) => comentario(id, "ada", "CONTRIBUTOR", `<!-- Cierre 
 
 test("un comentario de ronda o de cierre se reconoce por la primera línea", () => {
   assert.equal(roundMark("<!-- Ronda 3 -->\nTasks: TASK-02"), "Ronda 3");
+  assert.equal(roundMark("<!-- Ronda 7 -->\nTasks: TASK-02"), "Ronda 7");
+  assert.equal(roundMark("<!-- Ronda 9 -->\nTasks: TASK-02"), null);
   assert.equal(roundMark("<!-- Cierre -->"), "Cierre");
   assert.equal(roundMark("Texto\n<!-- Cierre -->"), null);
   assert.equal(roundMark("<!-- Revisión 1 -->"), null);
@@ -784,6 +786,12 @@ test("trace confirma el rastro y no cuenta el de una cuenta ajena", async () => 
   await assert.rejects(run(["trace", "7"], { run: issueConTasks(foreign), warn: () => {} }), { code: 7 });
 });
 
+test("rounds no cuenta la ronda 9 de una issue vieja", async () => {
+  const comments = [ronda(1, 9, "TASK-02 TASK-06")];
+  const text = await run(["rounds", "7"], { run: issueConComentarios(comments) });
+  assert.doesNotMatch(text, /=== Ronda 9 ===/);
+});
+
 test("trace no exige rastro a las tasks de ronda 0 y sigue exigiéndolo a las de las rondas", async () => {
   const tasks = [
     "- [x] **TASK-01:** Suite inicial", "  - **Agente:** `code-tester`", "  - **Ronda:** 0",
@@ -807,14 +815,40 @@ test("comment no publica una marca de ronda o de cierre mal escrita", async () =
   const file = join(dir, "ronda.md");
   const calls = [];
   const call = async (args) => (calls.push(args), "");
-  for (const first of ["<!-- Ronda 1 --> Tasks: TASK-02", "<!--Ronda 1-->", "<!-- Ronda 10 -->", "<!-- cierre -->"]) {
+  for (const first of [
+    "<!-- Ronda 1 --> Tasks: TASK-02",
+    "<!--Ronda 1-->",
+    "<!-- Ronda 8 -->",
+    "<!-- Ronda 9 -->",
+    "<!-- Ronda 10 -->",
+    "<!-- cierre -->",
+  ]) {
     await writeFile(file, `${first}\nTexto`);
-    await assert.rejects(run(["comment", "7", file], { run: call }), { code: 1 });
+    await assert.rejects(run(["comment", "7", file], { run: call }), (error) => error.code === 1 && /de 1 a 7/.test(error.message));
   }
   assert.equal(calls.length, 0);
-  for (const first of ["<!-- Ronda 9 -->", "<!-- Cierre -->", "Informe de la pasada"]) {
+  for (const first of ["<!-- Ronda 7 -->", "<!-- Cierre -->", "Informe de la pasada"]) {
     await writeFile(file, `${first}\nTexto`);
     assert.match(await run(["comment", "7", file], { run: call }), /comentario publicado/);
+  }
+});
+
+test("close-round con una ronda por encima del máximo no publica ni marca nada", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "issue-spec-close-round-max-"));
+  const file = join(dir, "ronda.md");
+  const calls = [];
+  const call = async (args) => {
+    calls.push(args);
+    if (args[0] === "issue" && args[1] === "view") return JSON.stringify({ body: ROUNDED });
+    return "";
+  };
+  for (const first of ["<!-- Ronda 8 -->", "<!-- Ronda 9 -->"]) {
+    await writeFile(file, `${first}\nTasks: TASK-02\nTodo en verde.\n`);
+    await assert.rejects(
+      run(["close-round", "7", file, "TASK-02", "--expect-top", hashTop(TOP)], { run: call }),
+      (error) => error.code === 1 && /de 1 a 7/.test(error.message),
+    );
+    assert.equal(calls.length, 0);
   }
 });
 
@@ -935,6 +969,25 @@ test("read --round y --task con Ronda filtran Plan por audiencia y por ronda", a
   assert.equal(inferPlanAudience({ taskBlock: "- **Agente:** `code-tester`" }), "tests");
   assert.equal(inferPlanAudience({ round: "1" }), "code");
   assert.equal(inferPlanAudience({ round: "cierre" }), "cierre");
+});
+
+test("read --round 8 sale con error y el máximo de 7", async () => {
+  const OLD = [
+    TOP,
+    "## Spec",
+    "> Estado: **Implementada** · Creada: 2026-10-01 · Aprobada: —",
+    "## Plan",
+    "### Análisis de impacto",
+    "- `a.mjs`",
+    "### Ronda 8",
+    "Detalle de la ronda 8.",
+    "## Tasks",
+  ].join("\n\n");
+  const call = async () => JSON.stringify({ body: OLD });
+  await assert.rejects(
+    run(["read", "7", "--section", "plan", "--round", "8"], { run: call }),
+    (error) => error.code === 1 && /de 1 a 7/.test(error.message),
+  );
 });
 
 test("read con --audience desconocido sale con 1 y no escribe en la issue (CB-01)", async () => {
